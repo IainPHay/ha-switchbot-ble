@@ -167,6 +167,10 @@ async def main() -> None:
             keys = sorted(extras | _parser_keys(model))
         keys_out[sensor_type] = keys
         data = {k: 1 for k in keys}
+        if sensor_type == "keypad_vision":
+            # Detection controls require an actual supported three-field snapshot.
+            data.update(vision_detection_sensitivity="high",
+                        vision_detection_trigger="auto", vision_deactivation_interval=15)
         if spec.channels > 1:
             data = {1: dict(data), 2: dict(data)}
         device.data = data

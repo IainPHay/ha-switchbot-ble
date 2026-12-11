@@ -1,4 +1,4 @@
-"""Vision settings catalogue: manual-only reads and opt-in volume controls."""
+"""Vision settings catalogue: manual-only reads and opt-in controls."""
 from __future__ import annotations
 
 import asyncio
@@ -13,6 +13,7 @@ import pytest
 from custom_components.ha_switchbot_ble import entity as entity_mod
 from custom_components.ha_switchbot_ble.catalog import BY_MODEL
 from custom_components.ha_switchbot_ble.sbble import Model
+from custom_components.ha_switchbot_ble.sbble.devices.keypads.keypad_vision_detection import OPTIONS
 from custom_components.ha_switchbot_ble.sbble.devices.keypads.keypad_vision_settings import (
     SETTINGS_KEYS,
 )
@@ -40,17 +41,25 @@ def test_vision_catalog(model):
     assert not spec.items(Platform.SWITCH)
     assert not spec.items(Platform.NUMBER)
     controls = spec.items(Platform.SELECT)
-    assert len(controls) == 2
+    assert len(controls) == (5 if model == Model.KEYPAD_VISION else 2)
     for control in controls:
         assert not control.entity_registry_enabled_default
         assert not control.assumed and control.poll_fn is None
         assert control.add == "dynamic"
-        assert control.dkey in ("vision_voice_volume", "vision_signal_tone_volume")
-        assert control.options == ["mute", "low", "medium", "high"]
-        target = SimpleNamespace(set_vision_volume=AsyncMock())
-        asyncio.run(control.set_fn(target, "low"))
-        target.set_vision_volume.assert_awaited_once_with(
-            control.dkey.removeprefix("vision_"), "low")
+        field = control.dkey.removeprefix("vision_")
+        if field in OPTIONS:
+            assert model == Model.KEYPAD_VISION
+            assert control.options == list(OPTIONS[field])
+            target = SimpleNamespace(set_vision_detection=AsyncMock())
+            option = control.options[0]
+            asyncio.run(control.set_fn(target, option))
+            target.set_vision_detection.assert_awaited_once_with(field, option)
+        else:
+            assert control.dkey in ("vision_voice_volume", "vision_signal_tone_volume")
+            assert control.options == ["mute", "low", "medium", "high"]
+            target = SimpleNamespace(set_vision_volume=AsyncMock())
+            asyncio.run(control.set_fn(target, "low"))
+            target.set_vision_volume.assert_awaited_once_with(field, "low")
     assert len({item.uid.format(key=item.key, channel=None)
                 for item in (*items, *controls)}) == len(items) + len(controls)
     root = Path(__file__).parents[1] / "custom_components/ha_switchbot_ble/translations"
@@ -132,5 +141,27 @@ def test_vision_diagnostics_is_filtered():
         result = asyncio.run(diagnostics.async_get_config_entry_diagnostics(MagicMock(), entry))
     assert result["vision_settings_read"] == device.vision_read_report
     assert result["vision_volume_write"] is None
+    assert result["vision_detection_write"] is None
     assert result["entry"]["data"]["encryption_key"] != "test"
     assert set(result["vision_settings_read"]) == {"status", "replies", "failed_group"}
+
+def test_detection_select_values_and_availability():
+    controls = [item for item in BY_MODEL[Model.KEYPAD_VISION].items(Platform.SELECT)
+                if item.dkey.removeprefix("vision_") in OPTIONS]
+    device = SimpleNamespace(data={
+        "vision_detection_sensitivity": "high", "vision_detection_trigger": "auto",
+        "vision_deactivation_interval": 0,
+    })
+    for item in controls:
+        assert item.add_when(device.data)
+        assert item.value_fn(device, device.data[item.dkey]) == str(device.data[item.dkey])
+    for bad in ("schedule", None):
+        device.data["vision_detection_trigger"] = bad
+        for item in controls:
+            assert not item.add_when(device.data)
+            assert item.value_fn(device, device.data[item.dkey]) is None
+    device.data["vision_detection_trigger"] = "auto"
+    device.data["vision_deactivation_interval"] = 10
+    for item in controls:
+        assert not item.add_when(device.data)
+        assert item.value_fn(device, device.data[item.dkey]) is None

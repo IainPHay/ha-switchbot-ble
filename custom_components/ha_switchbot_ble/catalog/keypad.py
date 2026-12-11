@@ -18,6 +18,7 @@ from ..event import HistoryEvent
 from ..sbble import Model as M
 from ..sbble.devices.keypads.keypad_base import BACKLIGHT_MODES, LOCK_BUTTON_MODES, KeypadBase
 from ..sbble.devices.keypads.keypad_history import KEYPAD_EVENT_TYPES
+from ..sbble.devices.keypads.keypad_vision_detection import OPTIONS as DETECTION_OPTIONS
 from ..sbble.devices.keypads.keypad_vision_volume import VOLUME_LEVELS
 from ..storage import entry_store
 from .base import (
@@ -119,6 +120,24 @@ def _volume_control(channel: str):
     )
 
 
+def _detection_control(field: str):
+    async def set_detection(device, value):
+        await device.set_vision_detection(field, value)
+
+    def valid_snapshot(data):
+        return all(str(data.get(f"vision_{key}")) in options
+                   for key, options in DETECTION_OPTIONS.items())
+
+    return setting_select(
+        f"vision_{field}_control", DETECTION_OPTIONS[field], set_detection,
+        data_key=f"vision_{field}", entity_registry_enabled_default=False,
+        value_fn=lambda d, v: str(v) if (
+            valid_snapshot(d.data) and str(v) in DETECTION_OPTIONS[field]
+        ) else None,
+        add_when=valid_snapshot,
+    )
+
+
 VISION_ENTITIES = (
     _volume_control("voice_volume"),
     _volume_control("signal_tone_volume"),
@@ -151,7 +170,7 @@ VISION_STANDARD_ENTITIES = tuple(
     replace(item, entity_registry_enabled_default=False)
     if item.key in VISION_UNVERIFIED else item
     for item in VISION_ENTITIES
-)
+) + tuple(_detection_control(field) for field in DETECTION_OPTIONS)
 
 
 SPECS = (

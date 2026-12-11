@@ -3490,6 +3490,49 @@
    "class": "DescribedSelect",
    "entity_category": "config",
    "entity_registry_enabled_default": false,
+   "key": "vision_deactivation_interval_control",
+   "options": [
+    "0",
+    "15",
+    "30",
+    "5",
+    "60"
+   ],
+   "platform": "select",
+   "translation_key": "vision_deactivation_interval_control",
+   "unique_id": "aabbccddeeff-vision_deactivation_interval_control"
+  },
+  {
+   "class": "DescribedSelect",
+   "entity_category": "config",
+   "entity_registry_enabled_default": false,
+   "key": "vision_detection_sensitivity_control",
+   "options": [
+    "high",
+    "low",
+    "medium"
+   ],
+   "platform": "select",
+   "translation_key": "vision_detection_sensitivity_control",
+   "unique_id": "aabbccddeeff-vision_detection_sensitivity_control"
+  },
+  {
+   "class": "DescribedSelect",
+   "entity_category": "config",
+   "entity_registry_enabled_default": false,
+   "key": "vision_detection_trigger_control",
+   "options": [
+    "auto",
+    "manual"
+   ],
+   "platform": "select",
+   "translation_key": "vision_detection_trigger_control",
+   "unique_id": "aabbccddeeff-vision_detection_trigger_control"
+  },
+  {
+   "class": "DescribedSelect",
+   "entity_category": "config",
+   "entity_registry_enabled_default": false,
    "key": "vision_signal_tone_volume_control",
    "options": [
     "high",

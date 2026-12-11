@@ -55,7 +55,7 @@ def decode_setting(group: str, reply: bytes) -> dict[str, Any]:
     if group == "trigger":
         return {"detection_trigger": {1: "auto", 2: "manual", 3: "schedule"}.get(reply[1])}
     if group == "interval":
-        return {"deactivation_interval": _bounded(reply[1], 5, 60)}
+        return {"deactivation_interval": 0 if reply[1] == 0 else _bounded(reply[1], 5, 60)}
     if group == "volume":
         volumes = {1: "mute", 2: "low", 3: "medium", 4: "high"}
         return {"voice_volume": volumes.get(reply[1]), "signal_tone_volume": volumes.get(reply[2])}

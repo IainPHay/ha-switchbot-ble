@@ -697,6 +697,31 @@
             }
         },
         "select": {
+            "vision_detection_sensitivity_control": {
+                "name": "Recognition sensitivity control",
+                "state": {
+                    "low": "Low",
+                    "medium": "Medium",
+                    "high": "High"
+                }
+            },
+            "vision_detection_trigger_control": {
+                "name": "Recognition trigger control",
+                "state": {
+                    "auto": "Auto",
+                    "manual": "Manual"
+                }
+            },
+            "vision_deactivation_interval_control": {
+                "name": "Disabling interval control",
+                "state": {
+                    "0": "0 seconds",
+                    "5": "5 seconds",
+                    "15": "15 seconds",
+                    "30": "30 seconds",
+                    "60": "60 seconds"
+                }
+            },
             "vision_voice_volume_control": {
                 "name": "Voice volume control",
                 "state": {

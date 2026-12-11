@@ -20,6 +20,7 @@ from custom_components.ha_switchbot_ble.sbble.devices.keypads.keypad_vision_sett
     ("sensitivity", b"\x01\xff", {"detection_sensitivity": None}),
     ("trigger", b"\x01\x03", {"detection_trigger": "schedule"}),
     ("trigger", b"\x01\x00", {"detection_trigger": None}),
+    ("interval", b"\x01\x00", {"deactivation_interval": 0}),
     ("interval", b"\x01\x05", {"deactivation_interval": 5}),
     ("interval", b"\x01\x3c", {"deactivation_interval": 60}),
     ("interval", b"\x01\x04", {"deactivation_interval": None}),

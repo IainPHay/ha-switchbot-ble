@@ -93,3 +93,46 @@ supported options and include hardware evidence. Do not claim Pro's app
 has the identical choices without verification. Keep current upstream
 PR #7 unchanged pending separate discussion. No external issue or PR
 submitted for this finding.
+
+### Remaining app-only tests
+
+| UTC | Sensitivity | Trigger | Interval | Result |
+| --- | --- | --- | --- | --- |
+| 18:50:56 | 03 high | 01 auto | 1E 30 s | Complete |
+| 18:52:14 | 03 high | 01 auto | 3C 60 s | Complete |
+| 18:53:57 | — | — | — | Timeout, no replies; app still on settings screen |
+| 18:55:04 | 03 high | 01 auto | 0F 15 s | Complete; returned to app main screen |
+| 18:56:20 | 03 high | 02 manual | 0F 15 s | Complete |
+| 18:58:11 | 03 high | 01 auto | 0F 15 s | Complete; original settings restored |
+
+Ten supported B2 values physically read-verified on standard Vision.
+Custom/schedule remains deferred. All other decoded groups unchanged.
+App-screen contention is consistent with observations, not proven
+causation. No HA-originated detection writes. Preserve existing
+read acceptance of 5–60 for other firmware/models, add valid zero;
+restrict standard Vision write choices to five observed presets.
+Pro controls deferred pending app-option verification. Block writes
+when schedule is active rather than silently altering scheduled use.
+
+## B2 offline implementation gate
+
+Standard Vision only: three separate disabled-by-default configuration
+selects, available after valid detection snapshot. Sensor IDs preserved.
+Schedule mode remains readable; all detection writes are blocked if
+schedule mode is active. Numeric intervals are stored as integers and
+converted to exact string options for the select (including zero).
+Read decoder accepts zero or the previously supported 5–60 range;
+write path rejects intermediate values and non-string inputs. The
+three detection fields are read before and after each single targeted
+write; no-op skips the write, missing/invalid acknowledgment is uncertain,
+readback mismatch publishes observed values, other uncertain outcomes
+clear the three values. Cleanup is required before publication. Busy
+connection preserves cached values, no retries or additional polling.
+Separate vision_detection_write diagnostics; no full-read timestamp change.
+
+Offline validation: 1977 tests pass on HA 2026.11.0 and 2026.12.2;
+77 added versus B1. Ruff and git diff --check pass. Entity snapshot
+uses valid detection seed values and adds exactly three opt-in selects
+for standard Vision only. No other entity changes. Physical write tests,
+app confirmation, restoration and access regression remain mandatory
+before production release. Live installation is unchanged at B1.
