@@ -58,3 +58,38 @@ Check other decoded groups unchanged, confirm physical app values and
 normal face/keycode/fingerprint operation after later HA write trials.
 Keep B1 active and unchanged during app-only research. No detection
 setting has been changed by HA in this phase.
+
+## Standard Vision hardware evidence — 2026-12-11
+
+Official app screenshots supplied by owner show discrete disabling interval
+choices 0, 5, 15, 30, 60 seconds. This is the cooldown following locking
+or unlocking, not a camera inactivity timeout. Sensitivity options are
+short/medium/long activation range (low/medium/high); trigger options
+auto, manual (button activation), custom (scheduled automatic activation,
+manual outside schedule). Actual app changes and manual HA reads:
+
+| UTC | Sensitivity | Trigger | Interval | Result |
+| --- | --- | --- | --- | --- |
+| 18:36:13 | 02 medium | 01 auto | 0F 15 s | Complete |
+| 18:37:38 | 01 low | 01 auto | 0F 15 s | Complete |
+| 18:40:57 | 03 high | 01 auto | 0F 15 s | Complete; sensitivity restored |
+| 18:44:53 | 03 high | 01 auto | 00 0 s | Six valid replies; decoder partial |
+| 18:46:28 | 03 high | 01 auto | 05 5 s | Complete |
+
+Other decoded fields unchanged. No HA-originated detection writes.
+Zero-second read returned success status 01 and one field byte 00
+(length 2), but current decoder _bounded(reply[1], 5, 60) returned None
+and HA reported unknown with partial status, no failed group.
+
+### Deferred reporting item — do not submit yet
+
+Owner requested retaining this for later reporting. Standard Vision
+firmware V28.48 offers 0 seconds and returns 01 00. Our Stage 1 decoder
+rejects it, so correction and regression test are required. The reference
+Keypad Manager reads the byte directly (so its decoder is not affected),
+but its number control has minimum 5 and maximum 60, omitting 0 and
+offering non-preset intermediate values. Recommend model-specific
+supported options and include hardware evidence. Do not claim Pro's app
+has the identical choices without verification. Keep current upstream
+PR #7 unchanged pending separate discussion. No external issue or PR
+submitted for this finding.
