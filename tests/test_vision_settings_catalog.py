@@ -112,4 +112,3 @@ def test_vision_diagnostics_is_filtered():
     assert result["vision_settings_read"] == device.vision_read_report
     assert result["entry"]["data"]["encryption_key"] != "test"
     assert set(result["vision_settings_read"]) == {"status", "replies", "failed_group"}
-

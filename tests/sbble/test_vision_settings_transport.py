@@ -375,4 +375,3 @@ def test_diagnostic_retains_only_expected_fields():
         assert "vision_read_report" not in device.data
 
     asyncio.run(run())
-
