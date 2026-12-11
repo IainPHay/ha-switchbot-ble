@@ -51,6 +51,7 @@ class KeypadVisionBase(EncryptedDevice):
     charging_mask: ClassVar[int]  # basic info byte 14
 
     _vision_reading = False
+    _vision_read_report: dict[str, Any] | None = None
 
     def _publish_vision_settings(self, status: str, result: SettingsRead | None = None) -> None:
         # Separate keys from basic info and deliberately replace missing values.
@@ -64,7 +65,17 @@ class KeypadVisionBase(EncryptedDevice):
                 datetime.now(UTC) if status != "reading" else self.data.get("vision_settings_last_attempt")
             ),
         }
+        self._vision_read_report = {
+            "status": status,
+            "failed_group": result.failed_group if result else None,
+            "replies": result.replies if result else {},
+        }
         self.notify()
+
+    @property
+    def vision_read_report(self) -> dict[str, Any] | None:
+        """Latest bounded settings diagnostic; never credentials or full packets."""
+        return self._vision_read_report
 
     async def read_vision_settings(self) -> None:
         """Explicit read only; no additional startup or advertisement polling."""
@@ -81,7 +92,8 @@ class KeypadVisionBase(EncryptedDevice):
                 async def request(command: str) -> bytes:
                     # We already own the connection lock for the entire sequence.
                     return await self._exchange(bytes.fromhex(command))
-                result = await read_settings(request)
+                result = SettingsRead()
+                await read_settings(request, result=result)
                 status = result.error or ("complete" if result.complete else "partial")
         except ReadCleanupError:
             status = "cleanup_failed"

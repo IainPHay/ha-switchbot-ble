@@ -307,3 +307,72 @@ def test_queued_idle_disconnect_does_not_close_new_generation():
 
     asyncio.run(run())
 
+
+def test_failed_cleanup_retains_client_and_blocks_normal_read():
+    async def run():
+        device = device_for()
+        client, seen = client_for()
+        original_disconnect = client.disconnect
+        client.disconnect = AsyncMock(side_effect=BleakError("disconnect failed"))
+        establish = AsyncMock(return_value=client)
+        with patch.object(conn_mod, "establish_connection", establish):
+            with pytest.raises(conn_mod.ReadCleanupError):
+                await device.read_vision_settings()
+            assert device._conn._client is client
+            assert device._conn._read_cleanup_pending
+            with pytest.raises(conn_mod.ReadCleanupError):
+                await device.update()
+            assert seen == COMMANDS
+            assert establish.await_count == 1
+            client.disconnect = original_disconnect
+            await device.disconnect()
+            assert not client.is_connected
+            assert not device._conn._read_cleanup_pending
+
+    asyncio.run(run())
+
+
+def test_queued_lock_waiter_takes_priority_over_manual_read():
+    async def run():
+        device = device_for()
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def normal():
+            async with device._conn.lock:
+                entered.set()
+                await release.wait()
+
+        await device._conn.lock.acquire()
+        queued = asyncio.create_task(normal())
+        await asyncio.sleep(0)
+        device._conn.lock.release()
+        establish = AsyncMock()
+        with patch.object(conn_mod, "establish_connection", establish):
+            await asyncio.wait_for(device.read_vision_settings(), timeout=0.5)
+            assert device.data["vision_settings_status"] == "busy"
+            establish.assert_not_awaited()
+        await entered.wait()
+        release.set()
+        await queued
+
+    asyncio.run(run())
+
+
+def test_diagnostic_retains_only_expected_fields():
+    async def run():
+        device = device_for()
+        client, _ = client_for([REPLIES[0] + b"extra", b"\x09unexpected", *REPLIES[2:]])
+        with _connect([client]):
+            await device.read_vision_settings()
+        report = device.vision_read_report
+        assert report == {
+            "status": "busy", "failed_group": "sensitivity",
+            "replies": {
+                "backlight": {"status": 1, "length": 9, "fields": [2, 3, 2]},
+                "sensitivity": {"status": 9, "length": 11},
+            },
+        }
+        assert "vision_read_report" not in device.data
+
+    asyncio.run(run())
+

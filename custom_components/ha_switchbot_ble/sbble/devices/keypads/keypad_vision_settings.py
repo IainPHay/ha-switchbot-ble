@@ -67,6 +67,7 @@ class SettingsRead:
     """Results of one attempt only, never a merge with cached settings."""
 
     values: dict[str, Any] = field(default_factory=dict)
+    replies: dict[str, dict[str, Any]] = field(default_factory=dict)
     failed_group: str | None = None
     error: str | None = None
 
@@ -76,7 +77,8 @@ class SettingsRead:
 
 
 async def read_settings(
-    request: Callable[[str], Awaitable[bytes]], *, timeout: float = 20.0
+    request: Callable[[str], Awaitable[bytes]], *, timeout: float = 20.0,
+    result: SettingsRead | None = None,
 ) -> SettingsRead:
     """Read the fixed allowlist once, stopping on a bad reply or timeout.
 
@@ -84,12 +86,20 @@ async def read_settings(
     it is also responsible for connection cleanup and cancellation. This helper
     does not change connection state or schedule any background polling.
     """
-    result = SettingsRead()
+    if result is None:
+        result = SettingsRead()
     group = None
     try:
         async with asyncio.timeout(timeout):
-            for group, command, _ in READS:
+            for group, command, minimum in READS:
                 reply = await request(command)
+                summary = result.replies[group] = {
+                    "status": reply[0] if reply else None, "length": len(reply),
+                }
+                # Only retain the documented field positions of successful
+                # settings replies, never trailing bytes or rejected payloads.
+                if len(reply) >= minimum and reply[0] == 1:
+                    summary["fields"] = list(reply[1:minimum])
                 if reply[:1] == b"\x09":
                     result.failed_group, result.error = group, "busy"
                     break
@@ -100,4 +110,9 @@ async def read_settings(
                     break
     except TimeoutError:
         result.failed_group, result.error = group, "timeout"
+    except (Exception, asyncio.CancelledError):
+        # Preserve the group for the caller's diagnostic snapshot, without
+        # converting transport failures or cancellation into normal success.
+        result.failed_group = group
+        raise
     return result

@@ -62,6 +62,7 @@ class Connection:
         self._closing = False
         self._read_session = False
         self._read_connect_started = False
+        self._read_cleanup_pending = False
 
     @property
     def name(self) -> str:
@@ -73,6 +74,10 @@ class Connection:
 
     async def ensure_connected(self) -> None:
         """Connect if needed (caller holds ``lock``)."""
+        if self._read_cleanup_pending:
+            if self.connected:
+                raise ReadCleanupError("Previous settings connection still requires cleanup")
+            self._read_cleanup_pending = False
         if self.connected:
             return
         if self._read_session and self._read_connect_started:
@@ -158,7 +163,15 @@ class Connection:
         if self.lock.locked() or self.connected:
             yield False
             return
-        async with self.lock:
+        # A waiter may already be queued even when Lock.locked() is false.
+        # Do not wait behind it or extend the read's time budget.
+        try:
+            async with asyncio.timeout(0):
+                await self.lock.acquire()
+        except TimeoutError:
+            yield False
+            return
+        try:
             self._read_session = True
             self._read_connect_started = False
             cancelled = False
@@ -178,6 +191,8 @@ class Connection:
                 finally:
                     self._read_session = False
                     self._read_connect_started = False
+        finally:
+            self.lock.release()
 
     # --- internals -----------------------------------------------------------------
 
@@ -227,6 +242,9 @@ class Connection:
 
     async def _close(self) -> None:
         self._cancel_timer()
+        if self._read_session or self._read_cleanup_pending:
+            await self._close_read()
+            return
         client, self._client, self._tx = self._client, None, None
         if client is None:
             return
@@ -236,11 +254,24 @@ class Connection:
             await client.disconnect()
         except BLEAK_RETRY_EXCEPTIONS as err:
             _LOGGER.debug("%s: error while disconnecting: %s", self.name, err)
-            if self._read_session:
-                raise ReadCleanupError("Settings read disconnect failed") from err
-        except OSError as err:
-            if self._read_session:
-                raise ReadCleanupError("Settings read disconnect failed") from err
-            raise
-        if self._read_session and client.is_connected:
+
+    async def _close_read(self) -> None:
+        """Retain a possibly live client until cleanup can be confirmed.
+
+        In particular a later ordinary request must not open a second
+        connection or reuse an uncertain session after a failed disconnect.
+        """
+        client = self._client
+        if client is None:
+            self._read_cleanup_pending = False
+            return
+        self._read_cleanup_pending = True
+        self._closing = True
+        try:
+            await client.disconnect()
+        except (*BLEAK_RETRY_EXCEPTIONS, OSError) as err:
+            raise ReadCleanupError("Settings read disconnect failed") from err
+        if client.is_connected:
             raise ReadCleanupError("Settings connection still reports connected")
+        self._client, self._tx = None, None
+        self._read_cleanup_pending = False

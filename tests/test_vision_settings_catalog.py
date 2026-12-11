@@ -71,3 +71,40 @@ def test_dynamic_vision_entities_wait_for_valid_read(model):
     listeners[0]()
     assert len(added) == 2
 
+
+@pytest.mark.parametrize("model", [Model.KEYPAD_VISION, Model.KEYPAD_VISION_PRO])
+def test_panel_preserves_vision_sensor_classification(model):
+    from custom_components.ha_switchbot_ble.panel.devices import _kind
+
+    spec = BY_MODEL[model]
+    device = MagicMock(spec=spec.device_cls)
+    device.data = {}
+    entry = SimpleNamespace(runtime_data=SimpleNamespace(
+        model=model, spec=spec, device=device, connectable=True,
+    ))
+    assert _kind(entry) == "sensor"
+
+
+def test_vision_diagnostics_is_filtered():
+    from unittest.mock import patch
+
+    from bleak.backends.device import BLEDevice
+
+    from custom_components.ha_switchbot_ble import diagnostics
+
+    spec = BY_MODEL[Model.KEYPAD_VISION]
+    device = spec.device_cls(BLEDevice("AA:BB:CC:DD:EE:FF", "test", {}), key_id="ab",
+                             encryption_key="00" * 16)
+    device._vision_read_report = {"status": "complete", "replies": {
+        "backlight": {"status": 1, "length": 4, "fields": [2, 3, 2]},
+    }, "failed_group": None}
+    entry = MagicMock()
+    entry.runtime_data = SimpleNamespace(device=device, ble_device=device.ble_device,
+                                         connectable=True)
+    entry.as_dict.return_value = {"data": {"key_id": "ab", "encryption_key": "test"}}
+    with patch.object(diagnostics.bluetooth, "async_last_service_info", return_value=None):
+        result = asyncio.run(diagnostics.async_get_config_entry_diagnostics(MagicMock(), entry))
+    assert result["vision_settings_read"] == device.vision_read_report
+    assert result["entry"]["data"]["encryption_key"] != "test"
+    assert set(result["vision_settings_read"]) == {"status", "replies", "failed_group"}
+

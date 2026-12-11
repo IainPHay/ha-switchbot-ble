@@ -115,3 +115,28 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Pre-deployment review
+
+The manual read now respects a queued connection-lock waiter and refuses to
+reuse an uncertain connection after a failed explicit disconnect. If the
+backend still reports connected, the client handle is retained for cleanup;
+a later ordinary request cannot silently open or reuse that link. This is
+local to the affected device, not a global Bluetooth lock. Backend state
+is not proof that the physical proxy slot is free. A reported cleanup
+failure is a stop condition for the supervised trial.
+
+The existing config-entry diagnostic download now includes a separate
+vision_settings_read summary: response status, length and only the defined
+field bytes of successful allowlisted settings replies, plus failed group
+and workflow status. Unexpected payloads and trailing bytes are omitted.
+No keys, PINs, biometric records or full packet dumps are added to this
+summary. Do not enable broad decrypted Bluetooth logging for this trial.
+The original diagnostics entry and advertisement sections are unchanged;
+extract only the new summary when sharing results. The panel continues to
+classify both Vision models as before.
+
+No experimental release tag or HACS publication is required for the
+supervised local trial. First back up the installed integration directory
+and Home Assistant configuration, preserve config entries and device
+registrations, then compare the installed files to the baseline.
