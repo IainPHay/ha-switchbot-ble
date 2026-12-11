@@ -136,3 +136,33 @@ uses valid detection seed values and adds exactly three opt-in selects
 for standard Vision only. No other entity changes. Physical write tests,
 app confirmation, restoration and access regression remain mandatory
 before production release. Live installation is unchanged at B1.
+
+## B2 physical validation — complete (2026-12-11)
+
+Test build a33395544cb28853c4b75e9df5e742f10bba80a0 installed on standard
+Vision V28.48, HA 2026.12.2. Verified 219 source files against Git tree;
+prior B1 218-file installation retained separately on HA and Bilbo.
+Config check passed; integration loaded after restart. Three new selects
+registered disabled by default; enabled for trial, with conversation,
+Alexa and Google Assistant exposure disabled. Entry reloaded and fresh
+manual settings read populated all three controls.
+
+| Operation | Before | After | Result |
+| --- | --- | --- | --- |
+| Sensitivity | High | Medium | Verified; owner app confirmed |
+| Sensitivity restoration | Medium | High | Verified |
+| Interval | 15 s | 0 s | Verified; owner app confirmed; HA sensor and select both 0 |
+| Interval restoration | 0 s | 15 s | Verified |
+| Trigger | Auto | Manual | Verified; owner app confirmed |
+| Trigger restoration | Manual | Auto | Verified |
+
+All six targeted writes verified by fresh three-field readback with
+unchanged companion fields. Final full refresh 19:37:18 UTC matched
+all six original response groups; original settings restored. Owner
+confirmed normal facial recognition, fingerprint and passcode access.
+Access method confirmation is owner-reported; HA does not independently
+identify biometric methods. Do not infer separate access events from the
+existing incomplete history feed. Owner requested no further checks.
+B2 closed for standard Vision scope. Pro controls and Custom scheduling
+remain deferred; no external report or modification to Stage 1 PR #7.
+GitHub CI not independently verified for this branch.
