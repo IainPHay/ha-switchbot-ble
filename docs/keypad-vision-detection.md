@@ -116,7 +116,10 @@ when schedule is active rather than silently altering scheduled use.
 ## B2 offline implementation gate
 
 Standard Vision only: three separate disabled-by-default configuration
-selects, available after valid detection snapshot. Sensor IDs preserved.
+selects. Initially registered after a valid detection snapshot, they now
+register on every setup (see the settings entity lifecycle note in
+keypad-vision-settings.md). Values remain unknown until a valid snapshot.
+Sensor IDs preserved.
 Schedule mode remains readable; all detection writes are blocked if
 schedule mode is active. Numeric intervals are stored as integers and
 converted to exact string options for the select (including zero).
@@ -131,7 +134,7 @@ Separate vision_detection_write diagnostics; no full-read timestamp change.
 
 Offline validation: 1977 tests pass on HA 2026.11.0 and 2026.12.2;
 77 added versus B1. Ruff and git diff --check pass. Entity snapshot
-uses valid detection seed values and adds exactly three opt-in selects
+at that checkpoint added exactly three opt-in selects
 for standard Vision only. No other entity changes. At this offline checkpoint, physical write tests, app confirmation,
 restoration and access regression were still outstanding. See the completed
 trial below.

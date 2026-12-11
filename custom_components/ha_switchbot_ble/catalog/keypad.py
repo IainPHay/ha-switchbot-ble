@@ -24,6 +24,7 @@ from ..storage import entry_store
 from .base import (
     CONFIG,
     ModelSpec,
+    always,
     binary,
     charging,
     diag,
@@ -112,12 +113,10 @@ def _volume_control(channel: str):
     async def set_volume(device, value):
         await device.set_vision_volume(channel, value)
 
-    return setting_select(
+    return replace(setting_select(
         f"vision_{channel}_control", VOLUME_LEVELS, set_volume,
         data_key=f"vision_{channel}", entity_registry_enabled_default=False,
-        add_when=lambda d: all(d.get(f"vision_{key}") is not None
-                               for key in ("voice_volume", "signal_tone_volume")),
-    )
+    ), add="always")
 
 
 def _detection_control(field: str):
@@ -128,20 +127,21 @@ def _detection_control(field: str):
         return all(str(data.get(f"vision_{key}")) in options
                    for key, options in DETECTION_OPTIONS.items())
 
-    return setting_select(
+    return replace(setting_select(
         f"vision_{field}_control", DETECTION_OPTIONS[field], set_detection,
         data_key=f"vision_{field}", entity_registry_enabled_default=False,
         value_fn=lambda d, v: str(v) if (
             valid_snapshot(d.data) and str(v) in DETECTION_OPTIONS[field]
         ) else None,
-        add_when=valid_snapshot,
-    )
+    ), add="always")
 
 
 VISION_ENTITIES = (
     _volume_control("voice_volume"),
     _volume_control("signal_tone_volume"),
-    *dynamic(
+    # These explicit-read settings belong to the model, even before a read.
+    # Register them on every load; unknown values remain unknown until read.
+    *always(
         enum("vision_backlight_mode", ("off", "auto", "on")),
         diag("vision_backlight_level"),
         binary("vision_key_tone"),

@@ -25,7 +25,9 @@ def test_vision_catalog(model):
     assert spec.refresh is None
     items = [item for item in spec.entities if item.key.startswith("vision_")
              and item.platform != Platform.SELECT]
-    assert {item.key for item in items if item.add == "dynamic"} == {
+    assert {item.key for item in items if item.add == "always" and item.key not in {
+        "vision_settings_status", "vision_settings_last_attempt"
+    }} == {
         f"vision_{key}" for key in SETTINGS_KEYS
     }
     assert all(item.set_fn is None and item.poll_fn is None for item in items)
@@ -45,7 +47,8 @@ def test_vision_catalog(model):
     for control in controls:
         assert not control.entity_registry_enabled_default
         assert not control.assumed and control.poll_fn is None
-        assert control.add == "dynamic"
+        assert control.add == "always"
+        assert control.add_when is None
         field = control.dkey.removeprefix("vision_")
         if field in OPTIONS:
             assert model == Model.KEYPAD_VISION
@@ -73,38 +76,69 @@ def test_vision_catalog(model):
 
 
 @pytest.mark.parametrize("model", [Model.KEYPAD_VISION, Model.KEYPAD_VISION_PRO])
-def test_dynamic_vision_entities_wait_for_valid_read(model):
-    items = [item for item in BY_MODEL[model].entities if item.add == "dynamic"]
-    listeners = []
-    device = SimpleNamespace(
-        data={"vision_backlight_level": None, "vision_key_tone": None},
-        subscribe=lambda cb: listeners.append(cb) or (lambda: None),
-    )
-    added = []
-    entity_mod._async_add_when_reported(
-        SimpleNamespace(device=device),
-        SimpleNamespace(async_on_unload=lambda _: None),
-        items,
-        MagicMock(side_effect=lambda _coordinator, item: item.key),
-        lambda ents: added.extend(ents),
-    )
-    assert not added
-    device.data.update(vision_backlight_level=3, vision_key_tone=False)
-    listeners[0]()
-    assert set(added) == {"vision_backlight_level", "vision_key_tone"}
-    device.data.update(vision_backlight_level=None, vision_key_tone=None)
-    listeners[0]()
-    assert len(added) == 2
-    device.data["vision_key_tone"] = True
-    listeners[0]()
-    assert len(added) == 2
-    device.data["vision_voice_volume"] = "mute"
-    listeners[0]()
-    assert "vision_voice_volume" in added
-    assert not any(key.endswith("_control") for key in added)
-    device.data["vision_signal_tone_volume"] = "medium"
-    listeners[0]()
-    assert {"vision_voice_volume_control", "vision_signal_tone_volume_control"} <= set(added)
+def test_vision_settings_entities_survive_reload(model):
+    """Register the same entities with an empty snapshot on every setup."""
+    from bleak.backends.device import BLEDevice
+
+    from custom_components.ha_switchbot_ble.binary_sensor import DescribedBinarySensor
+    from custom_components.ha_switchbot_ble.select import DescribedSelect
+    from custom_components.ha_switchbot_ble.sensor import DescribedSensor
+
+    spec = BY_MODEL[model]
+    expected = {item.key for item in spec.entities if item.key.startswith("vision_")}
+    baseline = {
+        "vision_backlight_mode": "on", "vision_backlight_level": 5,
+        "vision_key_tone": False, "vision_detection_sensitivity": "high",
+        "vision_detection_trigger": "auto", "vision_deactivation_interval": 0,
+        "vision_voice_volume": "mute", "vision_signal_tone_volume": "medium",
+        "vision_voice_language": "english",
+    }
+
+    def setup():
+        ble = BLEDevice("AA:BB:CC:DD:EE:FF", "test", {})
+        device = spec.device_cls(ble, key_id="ab", encryption_key="00" * 16)
+        device.data = {}
+        coordinator = SimpleNamespace(
+            spec=spec, device=device, channels=(None,), ble_device=ble,
+            base_unique_id="aabbccddeeff", device_name="Test", model=model,
+            data_for=lambda _channel: device.data, available=True,
+        )
+        added = []
+        entry = SimpleNamespace(async_on_unload=lambda _: None)
+        for platform, cls in (
+            (Platform.SENSOR, DescribedSensor),
+            (Platform.BINARY_SENSOR, DescribedBinarySensor),
+            (Platform.SELECT, DescribedSelect),
+        ):
+            entity_mod.async_add_catalog_entities(
+                coordinator, entry, platform, cls, lambda ents: added.extend(ents)
+            )
+        return device, {e.entity_description.key: e for e in added
+                        if e.entity_description.key.startswith("vision_")}
+
+    device, entities = setup()
+    assert set(entities) == expected
+    assert entities["vision_settings_status"].value == "not_read"
+    assert all(e.value is None for key, e in entities.items()
+               if key != "vision_settings_status")
+    assert entities["vision_key_tone"].is_on is None
+    device.data.update(baseline)
+    assert entities["vision_key_tone"].is_on is False
+    assert entities["vision_voice_volume_control"].current_option == "mute"
+    assert entities["vision_deactivation_interval"].value == 0
+    if model == Model.KEYPAD_VISION:
+        assert entities["vision_deactivation_interval_control"].current_option == "0"
+        assert entities["vision_detection_trigger_control"].current_option == "auto"
+    device.data.clear()
+    assert all(e.value is None for key, e in entities.items()
+               if key != "vision_settings_status")
+    _, reloaded = setup()
+    assert set(reloaded) == expected
+    assert {key: e.unique_id for key, e in reloaded.items()} == {
+        key: e.unique_id for key, e in entities.items()
+    }
+    assert all(e.value is None for key, e in reloaded.items()
+               if key != "vision_settings_status")
 
 
 @pytest.mark.parametrize("model", [Model.KEYPAD_VISION, Model.KEYPAD_VISION_PRO])
@@ -153,15 +187,12 @@ def test_detection_select_values_and_availability():
         "vision_deactivation_interval": 0,
     })
     for item in controls:
-        assert item.add_when(device.data)
         assert item.value_fn(device, device.data[item.dkey]) == str(device.data[item.dkey])
     for bad in ("schedule", None):
         device.data["vision_detection_trigger"] = bad
         for item in controls:
-            assert not item.add_when(device.data)
             assert item.value_fn(device, device.data[item.dkey]) is None
     device.data["vision_detection_trigger"] = "auto"
     device.data["vision_deactivation_interval"] = 10
     for item in controls:
-        assert not item.add_when(device.data)
         assert item.value_fn(device, device.data[item.dkey]) is None

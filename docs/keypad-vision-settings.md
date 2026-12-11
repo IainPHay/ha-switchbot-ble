@@ -221,3 +221,26 @@ are not migrated or overwritten by this default; the trial installation
 can retain its already-registered diagnostics until the user chooses
 otherwise. The six app-confirmed standard Vision settings remain enabled
 by default, and all settings remain read-only.
+
+## Settings entity lifecycle (follow-up)
+
+The initial implementation created settings diagnostics dynamically, after
+each value was first observed. After an integration reload or HA restart
+the registry remembered those entities but the integration had not
+recreated them, so HA displayed a misleading "no longer being provided"
+warning. This was reproduced on standard Vision V28.48 with the tested
+B2 build: all integration files matched, status was not_read, and a
+manual refresh restored the existing entities and all six settings groups.
+
+Both Vision models now register their model-specific settings entities
+at every setup, including the opt-in configuration selects. Existing
+unique IDs, names, categories and enabled defaults are unchanged.
+The three app-unverified standard Vision diagnostics remain disabled
+by default; Pro recognition controls remain excluded. Before a read,
+values are unknown rather than stale or fabricated. A disconnected
+device can still legitimately be unavailable. No settings are restored
+from the HA state cache, read automatically or written during setup.
+Use Refresh settings to retrieve current values; explicit control
+actions still use the existing validated pre-read/write/readback path.
+The change is confined to Vision catalog registration, not the shared
+dynamic-entity mechanism used by other models.

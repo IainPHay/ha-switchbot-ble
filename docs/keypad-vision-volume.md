@@ -76,8 +76,10 @@ No repeated automatic reads or retries are added.
 
 ## Opt-in controls
 
-Two disabled-by-default dynamic configuration selects for Vision and
-Vision Pro, added only after both volume values have been observed.
+Two disabled-by-default configuration selects for Vision and Vision Pro.
+Initially dynamic, they now register on every setup (see the settings
+entity lifecycle note in keypad-vision-settings.md). Values remain
+unknown until observed.
 Existing sensors and unique IDs are unchanged. No restore-time writes
 or additional background polling. The device shares its existing
 manual-read guard and exclusive connection with the volume workflow.
