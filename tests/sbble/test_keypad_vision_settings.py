@@ -100,3 +100,43 @@ def test_unknown_value_not_complete():
     assert result.values["detection_sensitivity"] is None
     assert not result.complete
     assert request.await_count == 6
+
+
+def test_standard_vision_v28_48_observed_settings():
+    """Filtered hardware prefixes; language trailing bytes are synthetic.
+
+    Six app-visible values were independently matched by the owner.
+    Backlight and key tone are decoder expectations, not verified features.
+    """
+    replies = [
+        bytes.fromhex("01030502"),
+        bytes.fromhex("0103"),
+        bytes.fromhex("0101"),
+        bytes.fromhex("010f"),
+        bytes.fromhex("010103"),
+        bytes.fromhex("01010000"),  # Actual length 4; last two bytes unknown.
+    ]
+    request = AsyncMock(side_effect=replies)
+    result = asyncio.run(read_settings(request))
+    assert result.complete
+    assert result.failed_group is None
+    assert result.values == {
+        "backlight_mode": "on",
+        "backlight_level": 5,
+        "key_tone": True,
+        "detection_sensitivity": "high",
+        "detection_trigger": "auto",
+        "deactivation_interval": 15,
+        "voice_volume": "mute",
+        "signal_tone_volume": "medium",
+        "voice_language": "english",
+    }
+    assert result.replies == {
+        "backlight": {"status": 1, "length": 4, "fields": [3, 5, 2]},
+        "sensitivity": {"status": 1, "length": 2, "fields": [3]},
+        "trigger": {"status": 1, "length": 2, "fields": [1]},
+        "interval": {"status": 1, "length": 2, "fields": [15]},
+        "volume": {"status": 1, "length": 3, "fields": [1, 3]},
+        "language": {"status": 1, "length": 4, "fields": [1]},
+    }
+    assert request.await_count == 6

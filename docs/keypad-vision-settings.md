@@ -140,3 +140,49 @@ No experimental release tag or HACS publication is required for the
 supervised local trial. First back up the installed integration directory
 and Home Assistant configuration, preserve config entries and device
 registrations, then compare the installed files to the baseline.
+
+## Standard Vision physical validation (2026-12-11)
+
+Tested commit 8445031faea92b74c7f7601d337a90d7d3fafcf7 on a standard
+Keypad Vision (owner-reported firmware V28.48), Home Assistant Core
+2026.12.2. The six allowlisted reads returned success and the workflow
+reported complete in approximately 2.27 seconds (HA button timestamp to
+settings status publication, not measured radio airtime). Nine dynamic
+entities appeared; the original device registry entries remained intact.
+No settings writes or lock commands were issued.
+
+The following are filtered successful response prefixes (status plus
+documented field bytes), not full packets. Trailing bytes were deliberately
+not captured. The owner independently compared the visible app settings.
+
+| Group | Observed prefix | Full reply length | Decoded values | App comparison |
+| --- | --- | ---: | --- | --- |
+| Backlight | 01 03 05 02 | 4 | mode on, brightness 5, key tone on | All three absent from app; semantics unverified |
+| Sensitivity | 01 03 | 2 | high | Matches |
+| Trigger | 01 01 | 2 | auto | Matches |
+| Interval | 01 0F | 2 | 15 seconds | Matches |
+| Volume | 01 01 03 | 3 | voice mute, signal medium | Both match |
+| Language | 01 01 | 4 | English | Matches |
+
+Six of six app-visible fields matched, with three additional fields not
+available for app comparison. A successful reply does not establish
+functional support for each field. In particular, [SwitchBot support](https://support.switch-bot.com/hc/en-us/articles/36745040862487-Is-It-Possible-To-Keep-SwitchBot-Keypad-Vision-Backlight-on-at-All-Times)
+explicitly says the standard Vision cannot be set to remain constantly
+illuminated. The decoded mode "on" must not be described as proven
+continuous illumination. These three experimental values should not be
+offered as writable controls; consider suppressing or disabling their
+entities by default on standard Vision before upstream submission.
+
+The language reply was four bytes long; its unknown final two bytes were
+not retained. Tests use synthetic padding for these bytes and check that
+only the confirmed prefix is decoded and captured. This is a regression
+fixture based on filtered observations, not a full BLE packet recording.
+
+All 1844 pre-trial Python tests passed under both HA 2026.11.0 and
+2026.12.2. The first physical read reported no cleanup failure and the
+keypad remained connectable. The lock remained available but its last
+reported state preceded the read; physical lock/keypad operation and
+actual proxy slot release have not yet been independently verified.
+Repeatability, broader firmware/model coverage and upstream validation
+remain pending. No device identifiers, credentials or raw packets are
+included in this evidence.
