@@ -18,6 +18,7 @@ from ..event import HistoryEvent
 from ..sbble import Model as M
 from ..sbble.devices.keypads.keypad_base import BACKLIGHT_MODES, LOCK_BUTTON_MODES, KeypadBase
 from ..sbble.devices.keypads.keypad_history import KEYPAD_EVENT_TYPES
+from ..sbble.devices.keypads.keypad_vision_volume import VOLUME_LEVELS
 from ..storage import entry_store
 from .base import (
     CONFIG,
@@ -106,7 +107,21 @@ ENTITIES = (
     ),
 )
 
+def _volume_control(channel: str):
+    async def set_volume(device, value):
+        await device.set_vision_volume(channel, value)
+
+    return setting_select(
+        f"vision_{channel}_control", VOLUME_LEVELS, set_volume,
+        data_key=f"vision_{channel}", entity_registry_enabled_default=False,
+        add_when=lambda d: all(d.get(f"vision_{key}") is not None
+                               for key in ("voice_volume", "signal_tone_volume")),
+    )
+
+
 VISION_ENTITIES = (
+    _volume_control("voice_volume"),
+    _volume_control("signal_tone_volume"),
     *dynamic(
         enum("vision_backlight_mode", ("off", "auto", "on")),
         diag("vision_backlight_level"),

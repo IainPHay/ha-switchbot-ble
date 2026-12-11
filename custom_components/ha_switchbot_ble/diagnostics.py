@@ -25,4 +25,5 @@ async def async_get_config_entry_diagnostics(
     }
     if isinstance(coordinator.device, KeypadVisionBase):
         result["vision_settings_read"] = coordinator.device.vision_read_report
+        result["vision_volume_write"] = coordinator.device.vision_volume_report
     return result

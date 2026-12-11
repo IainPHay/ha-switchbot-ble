@@ -235,6 +235,24 @@
             }
         },
         "select": {
+            "vision_voice_volume_control": {
+                "name": "Voice volume control",
+                "state": {
+                    "mute": "Mute",
+                    "low": "Low",
+                    "medium": "Medium",
+                    "high": "High"
+                }
+            },
+            "vision_signal_tone_volume_control": {
+                "name": "Signal tone volume control",
+                "state": {
+                    "mute": "Mute",
+                    "low": "Low",
+                    "medium": "Medium",
+                    "high": "High"
+                }
+            },
             "time_format": {
                 "name": "Time format",
                 "state": {

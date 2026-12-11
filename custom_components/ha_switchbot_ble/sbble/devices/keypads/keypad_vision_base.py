@@ -22,6 +22,7 @@ from ...core.device import EncryptedDevice
 from ...core.errors import OperationError
 from .keypad_base import PASSCODE, PASSCODE_RE, packets
 from .keypad_vision_settings import SETTINGS_KEYS, SettingsRead, read_settings
+from .keypad_vision_volume import CHANNELS, VolumeAttempt, change_volume, volume_command
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,6 +53,7 @@ class KeypadVisionBase(EncryptedDevice):
 
     _vision_reading = False
     _vision_read_report: dict[str, Any] | None = None
+    _vision_volume_report: dict[str, Any] | None = None
 
     def _publish_vision_settings(self, status: str, result: SettingsRead | None = None) -> None:
         # Separate keys from basic info and deliberately replace missing values.
@@ -80,7 +82,7 @@ class KeypadVisionBase(EncryptedDevice):
     async def read_vision_settings(self) -> None:
         """Explicit read only; no additional startup or advertisement polling."""
         if self._vision_reading:
-            raise OperationError("Settings read already in progress")
+            raise OperationError("Settings read already in progress or volume write active")
         self._vision_reading = True
         status, result = "transport_error", None
         try:
@@ -107,6 +109,70 @@ class KeypadVisionBase(EncryptedDevice):
         finally:
             self._vision_reading = False
             self._publish_vision_settings(status, result)
+
+    @property
+    def vision_volume_report(self) -> dict[str, Any] | None:
+        """Last explicit volume operation, separate from the full read report."""
+        return self._vision_volume_report
+
+    async def set_vision_volume(self, channel: str, value: str) -> None:
+        """Explicit targeted write, with fresh pre-read and verified readback."""
+        volume_command(channel, value)  # validate before acquiring any resources
+        if self._vision_reading:
+            raise OperationError("Settings read or write already in progress")
+        self._vision_reading = True
+        attempt = VolumeAttempt()
+        status = "transport_error"
+        values: dict[str, str] | None = None
+        preserve = False
+        try:
+            async with self._conn.exclusive_read() as acquired:
+                if not acquired:
+                    status = "busy"
+                    preserve = True
+                    raise OperationError("Keypad busy; finish other Bluetooth activity first")
+
+                async def request(command: str) -> bytes:
+                    return await self._exchange(bytes.fromhex(command))
+
+                await change_volume(request, channel, value, attempt=attempt)
+            # The context manager must finish cleanup before values are published.
+            status = attempt.status
+            if status in ("verified", "unchanged", "mismatch"):
+                values = attempt.after
+            if status not in ("verified", "unchanged"):
+                raise OperationError(
+                    f"Volume change not verified ({status}); return the SwitchBot app "
+                    "to its main screen and refresh settings before trying again"
+                )
+        except ReadCleanupError:
+            status = "cleanup_failed"
+            raise
+        except asyncio.CancelledError:
+            status = "cancelled"
+            raise
+        except OperationError:
+            # Transport OperationErrors may arise before any acknowledgement.
+            raise
+        except (*RETRY_ERRORS, OSError, ValueError) as err:
+            status = "transport_error"
+            raise OperationError("Keypad volume transport failed; refresh settings first") from err
+        finally:
+            self._vision_volume_report = {
+                "status": status,
+                "channel": channel,
+                "requested": value,
+                "write_attempted": attempt.write_attempted,
+                "before": attempt.before,
+                "after": attempt.after,
+            }
+            if not preserve:
+                self.data = {
+                    **self.data,
+                    **{f"vision_{key}": values.get(key) if values else None for key in CHANNELS},
+                }
+            self._vision_reading = False
+            self.notify()
 
     async def read_basic_info(self) -> dict[str, Any]:
         r = await self.command("5702", "reading basic info", min_length=15)

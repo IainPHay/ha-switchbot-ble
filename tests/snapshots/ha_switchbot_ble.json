@@ -3487,6 +3487,36 @@
    "unique_id": "aabbccddeeff-doorbell"
   },
   {
+   "class": "DescribedSelect",
+   "entity_category": "config",
+   "entity_registry_enabled_default": false,
+   "key": "vision_signal_tone_volume_control",
+   "options": [
+    "high",
+    "low",
+    "medium",
+    "mute"
+   ],
+   "platform": "select",
+   "translation_key": "vision_signal_tone_volume_control",
+   "unique_id": "aabbccddeeff-vision_signal_tone_volume_control"
+  },
+  {
+   "class": "DescribedSelect",
+   "entity_category": "config",
+   "entity_registry_enabled_default": false,
+   "key": "vision_voice_volume_control",
+   "options": [
+    "high",
+    "low",
+    "medium",
+    "mute"
+   ],
+   "platform": "select",
+   "translation_key": "vision_voice_volume_control",
+   "unique_id": "aabbccddeeff-vision_voice_volume_control"
+  },
+  {
    "class": "DescribedSensor",
    "device_class": "battery",
    "entity_category": "diagnostic",
@@ -3755,6 +3785,36 @@
    "key": "doorbell",
    "platform": "event",
    "unique_id": "aabbccddeeff-doorbell"
+  },
+  {
+   "class": "DescribedSelect",
+   "entity_category": "config",
+   "entity_registry_enabled_default": false,
+   "key": "vision_signal_tone_volume_control",
+   "options": [
+    "high",
+    "low",
+    "medium",
+    "mute"
+   ],
+   "platform": "select",
+   "translation_key": "vision_signal_tone_volume_control",
+   "unique_id": "aabbccddeeff-vision_signal_tone_volume_control"
+  },
+  {
+   "class": "DescribedSelect",
+   "entity_category": "config",
+   "entity_registry_enabled_default": false,
+   "key": "vision_voice_volume_control",
+   "options": [
+    "high",
+    "low",
+    "medium",
+    "mute"
+   ],
+   "platform": "select",
+   "translation_key": "vision_voice_volume_control",
+   "unique_id": "aabbccddeeff-vision_voice_volume_control"
   },
   {
    "class": "DescribedSensor",

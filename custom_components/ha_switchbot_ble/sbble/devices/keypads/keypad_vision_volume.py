@@ -1,8 +1,8 @@
-"""Experimental, offline-tested single-channel Vision volume transaction.
+"""Single-channel Vision volume transaction with verified readback.
 
 Protocol reference: Aggro600/SwitchBot-Keypad-Manager (MIT, copyright 2026
-Aggro600); see docs/keypad-vision-settings.md for notice. Not connected to
-HA entities or device methods until standard Vision write validation.
+Aggro600); see docs/keypad-vision-settings.md for notice. The controls
+remain opt-in pending physical write validation.
 """
 
 from __future__ import annotations

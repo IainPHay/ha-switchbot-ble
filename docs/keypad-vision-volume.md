@@ -36,9 +36,8 @@ prevent writes. An uncertain write outcome must not be retried blindly.
 Verify both the requested value and the unchanged companion channel.
 No automatic rollback; an explicit fresh observation and separate
 supervised restoration are required if the outcome is uncertain.
-The prototype helper is not called by any live integration path.
-No service, button, select, automatic polling or production deployment
-is added at this point. The timeout covers the exchanges, not cleanup;
+The initial offline prototype was not called by any live integration path.
+The next section describes the opt-in controls added subsequently. The timeout covers the exchanges, not cleanup;
 the caller must not report success if cleanup fails. Backend retries
 during connection establishment are distinct from command retries.
 
@@ -55,3 +54,39 @@ cancellation, cleanup and HA state publication. Keep new controls opt-in
 until hardware confirmation, and preserve the existing sensor IDs.
 Avoid automatic changes or writes to accessibility/safety-related sound
 behaviour; confirm official app and normal door operation after trials.
+
+## Standard Vision hardware observations (2026-12-11)
+
+Controlled official-app adjustments followed by manual HA settings reads:
+voice mute / tone medium (01,03), voice low / tone medium (02,03),
+restored mute / medium (01,03), mute / tone low (01,02), restored mute /
+medium (01,03). Both fields independently matched app observations.
+All six groups were returned in each successful read; other settings
+were unchanged. Across Stage 1 and B1, seven complete reads returned
+42 successful group replies. All actual writes were by the owner in the
+official app. No HA-originated physical write has been tested.
+
+App on settings page: two timeouts (20 s, zero groups), at -74 and -91
+dBm. Returning to the main screen without quitting the app: subsequent
+success in 2.03 and 2.53 s, at -64 and -92 dBm respectively. The second
+pair controls approximately for the reported signal strength. This
+supports contention but does not prove the phone holds an exclusive
+connection; advertisement RSSI is not necessarily the connected link
+RSSI. Return to the main screen before a manual HA settings operation.
+No repeated automatic reads or retries are added.
+
+## Opt-in controls (pre-hardware-write validation)
+
+Two disabled-by-default dynamic configuration selects for Vision and
+Vision Pro, added only after both volume values have been observed.
+Existing sensors and unique IDs are unchanged. No restore-time writes
+or additional background polling. The device shares its existing
+manual-read guard and exclusive connection with the volume workflow.
+Both cached volumes become unknown on uncertain outcomes; observed
+readback mismatches report an error and publish actual observed values
+after successful cleanup. A busy connection is not disturbed.
+Full-read diagnostics continue to describe the last full settings read;
+the separate volume-write report records the last explicit attempt
+and only decoded volume values, outcome, and whether a write was attempted.
+Never treat an acknowledgment alone as success. Hardware write trial
+remains outstanding; use a supervised reversible single-channel change.

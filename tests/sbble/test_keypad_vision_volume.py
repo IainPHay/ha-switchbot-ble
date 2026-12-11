@@ -170,3 +170,150 @@ def test_transport_value_error_is_not_misclassified(phase):
     assert attempt.status == "transport_error"
     assert attempt.write_attempted == (phase > 0)
     assert request.await_count == phase + 1
+
+
+@pytest.mark.parametrize("model_name", ["KEYPAD_VISION", "KEYPAD_VISION_PRO"])
+@pytest.mark.parametrize("channel,value,after", [
+    ("voice_volume", "low", b"\x01\x02\x03"),
+    ("signal_tone_volume", "low", b"\x01\x01\x02"),
+])
+def test_live_path_publishes_only_after_cleanup(model_name, channel, value, after):
+    from custom_components.ha_switchbot_ble.sbble import Model
+    from custom_components.ha_switchbot_ble.sbble.core import connection as conn_mod
+    from tests.sbble.test_transport import FakeClient
+    from tests.sbble.test_vision_settings_transport import device_for
+
+    async def run():
+        device = device_for(getattr(Model, model_name))
+        device.data = {"vision_voice_volume": "mute", "vision_signal_tone_volume": "medium",
+                       "vision_detection_sensitivity": "high", "vision_settings_status": "complete"}
+        replies = iter([b"\x01\x01\x03", b"\x01", after])
+        seen = []
+        def respond(command):
+            seen.append(command)
+            return next(replies)
+        client = FakeClient(respond, True)
+        published = []
+        device.subscribe(lambda: published.append((client.is_connected, dict(device.data))))
+        with patch.object(conn_mod, "establish_connection", AsyncMock(return_value=client)):
+            await device.set_vision_volume(channel, value)
+        assert seen == [bytes.fromhex(VOLUME_READ), bytes.fromhex(volume_command(channel, value)),
+                        bytes.fromhex(VOLUME_READ)]
+        assert device.vision_volume_report["status"] == "verified"
+        assert device.data[f"vision_{channel}"] == value
+        assert device.data["vision_detection_sensitivity"] == "high"
+        assert device.data["vision_settings_status"] == "complete"
+        assert len(published) == 1 and not published[0][0]
+        assert not device._vision_reading and not device._conn.lock.locked()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("replies,status,expected", [
+    ([b"\x09"], "invalid_pre_read", (None, None)),
+    ([b"\x01\x01\x03", b"\x09"], "write_unconfirmed", (None, None)),
+    ([b"\x01\x01\x03", b"\x01", b"\x01\x02\x02"], "mismatch", ("low", "low")),
+    ([b"\x01\x01\x03", b"\x01", b"\x09"], "invalid_readback", (None, None)),
+])
+def test_live_failure_reports_actual_or_unknown(replies, status, expected):
+    from custom_components.ha_switchbot_ble.sbble import OperationError
+    from tests.sbble.test_transport import FakeClient, _connect
+    from tests.sbble.test_vision_settings_transport import device_for
+
+    async def run():
+        device = device_for()
+        device.data = {"vision_voice_volume": "mute", "vision_signal_tone_volume": "medium",
+                       "vision_detection_sensitivity": "high"}
+        it = iter(replies)
+        client = FakeClient(lambda _: next(it), True)
+        with _connect([client]), pytest.raises(OperationError, match=status):
+            await device.set_vision_volume("voice_volume", "low")
+        assert device.vision_volume_report["status"] == status
+        assert (device.data["vision_voice_volume"], device.data["vision_signal_tone_volume"]) == expected
+        assert device.data["vision_detection_sensitivity"] == "high"
+        assert not client.is_connected and not device._vision_reading
+        assert len(client.written) == len(replies) + 1
+    asyncio.run(run())
+
+
+def test_live_busy_preserves_prior_observation():
+    from custom_components.ha_switchbot_ble.sbble import OperationError
+    from custom_components.ha_switchbot_ble.sbble.core import connection as conn_mod
+    from tests.sbble.test_vision_settings_transport import device_for
+
+    async def run():
+        device = device_for()
+        device.data = {"vision_voice_volume": "mute", "vision_signal_tone_volume": "medium"}
+        old = dict(device.data)
+        establish = AsyncMock()
+        with patch.object(conn_mod, "establish_connection", establish):
+            async with device._conn.lock:
+                with pytest.raises(OperationError, match="busy"):
+                    await device.set_vision_volume("voice_volume", "low")
+        establish.assert_not_awaited()
+        assert device.data == old
+        assert device.vision_volume_report["status"] == "busy"
+        assert not device.vision_volume_report["write_attempted"]
+        assert not device._vision_reading
+    asyncio.run(run())
+
+
+def test_live_cleanup_failure_clears_values():
+    from custom_components.ha_switchbot_ble.sbble.core.connection import ReadCleanupError
+    from tests.sbble.test_transport import FakeClient, _connect
+    from tests.sbble.test_vision_settings_transport import device_for
+
+    async def run():
+        device = device_for()
+        device.data = {"vision_voice_volume": "mute", "vision_signal_tone_volume": "medium"}
+        replies = iter([b"\x01\x01\x03", b"\x01", b"\x01\x02\x03"])
+        client = FakeClient(lambda _: next(replies), True)
+        original_disconnect = client.disconnect
+        client.disconnect = AsyncMock(side_effect=OSError("simulated failure"))
+        with _connect([client]), pytest.raises(ReadCleanupError):
+            await device.set_vision_volume("voice_volume", "low")
+        assert device.vision_volume_report["status"] == "cleanup_failed"
+        assert device.vision_volume_report["write_attempted"]
+        assert device.data["vision_voice_volume"] is None
+        assert device.data["vision_signal_tone_volume"] is None
+        assert not device._vision_reading
+        assert device._conn._read_cleanup_pending
+        assert client.is_connected
+        client.disconnect = original_disconnect
+        await device.disconnect()
+        assert not client.is_connected
+    asyncio.run(run())
+
+
+def test_live_mutual_exclusion_and_cancel():
+    from custom_components.ha_switchbot_ble.sbble import OperationError
+    from tests.sbble.test_transport import FakeClient, _connect
+    from tests.sbble.test_vision_settings_transport import device_for
+
+    async def run():
+        device = device_for()
+        device.data = {"vision_voice_volume": "mute", "vision_signal_tone_volume": "medium"}
+        client = FakeClient(lambda _: b"\x01\x01\x03", True)
+        entered = asyncio.Event()
+        orig = client.write_gatt_char
+        async def pause(*args):
+            if len(client.written) == 2:
+                entered.set()
+                await asyncio.Event().wait()
+            await orig(*args)
+        client.write_gatt_char = pause
+        with _connect([client]):
+            task = asyncio.create_task(device.set_vision_volume("voice_volume", "low"))
+            await asyncio.wait_for(entered.wait(), 2)
+            with pytest.raises(OperationError, match="already in progress"):
+                await device.read_vision_settings()
+            with pytest.raises(OperationError, match="already in progress"):
+                await device.set_vision_volume("signal_tone_volume", "low")
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert device.vision_volume_report["status"] == "cancelled"
+        assert device.vision_volume_report["write_attempted"]
+        assert device.data["vision_voice_volume"] is None
+        assert device.data["vision_signal_tone_volume"] is None
+        assert not client.is_connected and not device._vision_reading
+    asyncio.run(run())

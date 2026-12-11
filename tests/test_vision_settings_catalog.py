@@ -1,4 +1,4 @@
-"""Vision settings catalogue: manual-only, read-only, model-specific entities."""
+"""Vision settings catalogue: manual-only reads and opt-in volume controls."""
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +22,8 @@ from custom_components.ha_switchbot_ble.sbble.devices.keypads.keypad_vision_sett
 def test_vision_catalog(model):
     spec = BY_MODEL[model]
     assert spec.refresh is None
-    items = [item for item in spec.entities if item.key.startswith("vision_")]
+    items = [item for item in spec.entities if item.key.startswith("vision_")
+             and item.platform != Platform.SELECT]
     assert {item.key for item in items if item.add == "dynamic"} == {
         f"vision_{key}" for key in SETTINGS_KEYS
     }
@@ -38,11 +39,24 @@ def test_vision_catalog(model):
     device.read_vision_settings.assert_awaited_once_with()
     assert not spec.items(Platform.SWITCH)
     assert not spec.items(Platform.NUMBER)
-    assert not spec.items(Platform.SELECT)
+    controls = spec.items(Platform.SELECT)
+    assert len(controls) == 2
+    for control in controls:
+        assert not control.entity_registry_enabled_default
+        assert not control.assumed and control.poll_fn is None
+        assert control.add == "dynamic"
+        assert control.dkey in ("vision_voice_volume", "vision_signal_tone_volume")
+        assert control.options == ["mute", "low", "medium", "high"]
+        target = SimpleNamespace(set_vision_volume=AsyncMock())
+        asyncio.run(control.set_fn(target, "low"))
+        target.set_vision_volume.assert_awaited_once_with(
+            control.dkey.removeprefix("vision_"), "low")
+    assert len({item.uid.format(key=item.key, channel=None)
+                for item in (*items, *controls)}) == len(items) + len(controls)
     root = Path(__file__).parents[1] / "custom_components/ha_switchbot_ble/translations"
     for lang in ("en", "en-GB"):
         translations = json.loads((root / f"{lang}.json").read_text())["entity"]
-        for item in items:
+        for item in (*items, *controls):
             translated = translations[item.platform.value][item.translation_key]
             assert translated["name"]
             if getattr(item, "options", None):
@@ -75,6 +89,13 @@ def test_dynamic_vision_entities_wait_for_valid_read(model):
     device.data["vision_key_tone"] = True
     listeners[0]()
     assert len(added) == 2
+    device.data["vision_voice_volume"] = "mute"
+    listeners[0]()
+    assert "vision_voice_volume" in added
+    assert not any(key.endswith("_control") for key in added)
+    device.data["vision_signal_tone_volume"] = "medium"
+    listeners[0]()
+    assert {"vision_voice_volume_control", "vision_signal_tone_volume_control"} <= set(added)
 
 
 @pytest.mark.parametrize("model", [Model.KEYPAD_VISION, Model.KEYPAD_VISION_PRO])
@@ -110,5 +131,6 @@ def test_vision_diagnostics_is_filtered():
     with patch.object(diagnostics.bluetooth, "async_last_service_info", return_value=None):
         result = asyncio.run(diagnostics.async_get_config_entry_diagnostics(MagicMock(), entry))
     assert result["vision_settings_read"] == device.vision_read_report
+    assert result["vision_volume_write"] is None
     assert result["entry"]["data"]["encryption_key"] != "test"
     assert set(result["vision_settings_read"]) == {"status", "replies", "failed_group"}
