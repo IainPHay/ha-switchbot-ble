@@ -5,6 +5,7 @@ Passcode and NFC card management is in panel/keypad.py (the panel's Keypad tab).
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass as B
@@ -126,14 +127,23 @@ VISION_ENTITIES = (
 )
 
 
+# The standard Vision returns these fields, but the official app does not
+# expose them. Keep them as opt-in diagnostics, not confirmed capabilities.
+VISION_UNVERIFIED = frozenset((
+    "vision_backlight_mode", "vision_backlight_level", "vision_key_tone",
+))
+VISION_STANDARD_ENTITIES = tuple(
+    replace(item, entity_registry_enabled_default=False)
+    if item.key in VISION_UNVERIFIED else item
+    for item in VISION_ENTITIES
+)
+
+
 SPECS = (
     *(
         ModelSpec(type_, model, ENTITIES, refresh=read_keypad)
         for model, type_ in ((M.KEYPAD, "keypad"), (M.KEYPAD_TOUCH, "keypad_touch"))
     ),
-    *(
-        ModelSpec(type_, model, VISION_ENTITIES)
-        for model, type_ in ((M.KEYPAD_VISION, "keypad_vision"),
-                             (M.KEYPAD_VISION_PRO, "keypad_vision_pro"))
-    ),
+    ModelSpec("keypad_vision", M.KEYPAD_VISION, VISION_STANDARD_ENTITIES),
+    ModelSpec("keypad_vision_pro", M.KEYPAD_VISION_PRO, VISION_ENTITIES),
 )

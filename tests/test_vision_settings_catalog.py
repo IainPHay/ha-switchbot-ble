@@ -27,6 +27,11 @@ def test_vision_catalog(model):
         f"vision_{key}" for key in SETTINGS_KEYS
     }
     assert all(item.set_fn is None and item.poll_fn is None for item in items)
+    disabled = {item.key for item in items if not item.entity_registry_enabled_default}
+    assert disabled == (
+        {"vision_backlight_mode", "vision_backlight_level", "vision_key_tone"}
+        if model == Model.KEYPAD_VISION else set()
+    )
     button = next(item for item in spec.items(Platform.BUTTON) if item.key == "refresh_settings")
     device = SimpleNamespace(read_vision_settings=AsyncMock())
     asyncio.run(button.press_fn(device))

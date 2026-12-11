@@ -3460,7 +3460,7 @@
   {
    "class": "DescribedBinarySensor",
    "entity_category": "diagnostic",
-   "entity_registry_enabled_default": true,
+   "entity_registry_enabled_default": false,
    "key": "vision_key_tone",
    "platform": "binary_sensor",
    "translation_key": "vision_key_tone",
@@ -3521,7 +3521,7 @@
   {
    "class": "DescribedSensor",
    "entity_category": "diagnostic",
-   "entity_registry_enabled_default": true,
+   "entity_registry_enabled_default": false,
    "key": "vision_backlight_level",
    "platform": "sensor",
    "translation_key": "vision_backlight_level",
@@ -3531,7 +3531,7 @@
    "class": "DescribedSensor",
    "device_class": "enum",
    "entity_category": "diagnostic",
-   "entity_registry_enabled_default": true,
+   "entity_registry_enabled_default": false,
    "key": "vision_backlight_mode",
    "options": [
     "auto",

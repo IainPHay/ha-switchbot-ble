@@ -186,3 +186,36 @@ actual proxy slot release have not yet been independently verified.
 Repeatability, broader firmware/model coverage and upstream validation
 remain pending. No device identifiers, credentials or raw packets are
 included in this evidence.
+
+## Physical operation and repeatability follow-up (2026-12-11)
+
+The owner successfully operated the lock manually, locked from outside,
+unlocked with a fingerprint, and used the official app to enrol another
+face. Initial face recognition failed with an app warning to clean the
+sensor; after cleaning, face unlocking succeeded and the door was locked
+from inside. This is owner-reported functional evidence, not independent
+identification of biometric methods by HA. The recorder saw lock and door
+transitions but did not capture every reported operation separately; the
+existing lock history event remained unknown. No keypad/lock availability
+loss or new relevant integration warning was observed in the examined
+interval. Lock signal varied from -87 to -39 dBm. The cause of the initial
+face recognition failure was not independently isolated.
+
+Two further manual reads after the physical test both reported complete,
+with all six filtered response groups identical to the first observation.
+HA button-to-status elapsed times were about 1.48 and 3.41 seconds,
+compared with 2.27 seconds on the initial read. No cleanup failure was
+reported. This is a limited single-device repeatability test, not a
+long-term reliability or physical proxy-slot-release measurement.
+
+## Model-specific presentation
+
+On standard Vision, the three app-unverified fields are now disabled by
+default in the entity catalogue. The decoder, diagnostic report, unique
+IDs and transport remain unchanged. On Vision Pro the existing defaults
+are unchanged, based on the reference implementation rather than local
+hardware validation. A user's existing registry enable/disable choices
+are not migrated or overwritten by this default; the trial installation
+can retain its already-registered diagnostics until the user chooses
+otherwise. The six app-confirmed standard Vision settings remain enabled
+by default, and all settings remain read-only.
