@@ -12,11 +12,16 @@ level, 14 charging bits (per model). Passcodes are added like on the Keypad
 
 from __future__ import annotations
 
+import asyncio
+from datetime import UTC, datetime
 import logging
 from typing import Any, ClassVar
 
+from ...core.connection import RETRY_ERRORS, ReadCleanupError
 from ...core.device import EncryptedDevice
+from ...core.errors import OperationError
 from .keypad_base import PASSCODE, PASSCODE_RE, packets
+from .keypad_vision_settings import SETTINGS_KEYS, SettingsRead, read_settings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -45,6 +50,51 @@ class KeypadVisionBase(EncryptedDevice):
 
     charging_mask: ClassVar[int]  # basic info byte 14
 
+    _vision_reading = False
+
+    def _publish_vision_settings(self, status: str, result: SettingsRead | None = None) -> None:
+        # Separate keys from basic info and deliberately replace missing values.
+        # Device.merge preserves old values on None, which is wrong here.
+        values = result.values if result is not None else {}
+        self.data = {
+            **self.data,
+            **{f"vision_{key}": values.get(key) for key in SETTINGS_KEYS},
+            "vision_settings_status": status,
+            "vision_settings_last_attempt": (
+                datetime.now(UTC) if status != "reading" else self.data.get("vision_settings_last_attempt")
+            ),
+        }
+        self.notify()
+
+    async def read_vision_settings(self) -> None:
+        """Explicit read only; no additional startup or advertisement polling."""
+        if self._vision_reading:
+            raise OperationError("Settings read already in progress")
+        self._vision_reading = True
+        status, result = "transport_error", None
+        try:
+            self._publish_vision_settings("reading")
+            async with self._conn.exclusive_read() as acquired:
+                if not acquired:
+                    status = "busy"
+                    return
+                async def request(command: str) -> bytes:
+                    # We already own the connection lock for the entire sequence.
+                    return await self._exchange(bytes.fromhex(command))
+                result = await read_settings(request)
+                status = result.error or ("complete" if result.complete else "partial")
+        except ReadCleanupError:
+            status = "cleanup_failed"
+            raise
+        except asyncio.CancelledError:
+            status = "cancelled"
+            raise
+        except (*RETRY_ERRORS, OperationError, OSError) as err:
+            status = "transport_error"
+            raise OperationError("Keypad settings transport failed") from err
+        finally:
+            self._vision_reading = False
+            self._publish_vision_settings(status, result)
 
     async def read_basic_info(self) -> dict[str, Any]:
         r = await self.command("5702", "reading basic info", min_length=15)

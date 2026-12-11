@@ -1,9 +1,10 @@
-# Vision settings — offline development increment
+# Vision settings — manual read development
 
 Baseline: KifKick/ha-switchbot-ble 1.1.0, commit 797d60159d199dc61c578054f5e863e5e0fdf008.
-This increment is intentionally not wired to Home Assistant or a physical
-device. No config changes, credential operations, pairing changes, or
-background reads. It is not a release.
+The feature branch now wires the decoder to the existing encrypted BLE
+transport and the Home Assistant catalogue. It has not been deployed or
+tested on hardware. No configuration writes, credential operations, pairing
+changes, or new background settings reads. It is not a release.
 
 ## Evidence
 
@@ -35,8 +36,8 @@ prevent other independent groups being decoded. No reply is classified as
 unsupported without device evidence. The interval 5–60 and backlight 1–5
 are reference UI ranges, not proven firmware limits on both models.
 The default 20-second asynchronous timeout is a provisional test limit,
-not a guaranteed hardware cleanup time. The caller must enforce single
-workflow ownership, no retries, and safe disconnect before live use.
+not a guaranteed hardware cleanup time. The exclusive read workflow owns the connection lock, does not retry
+settings commands or reconnect mid-read, and attempts explicit disconnect.
 Transport exceptions other than timeout and external cancellation propagate.
 Fresh attempt results are separate from the library's merge cache.
 
@@ -49,10 +50,44 @@ This increment leaves the existing basic-info parser unchanged, including
 its recorded regression snapshots. Do not infer any security configuration
 from the new comfort settings.
 
-The next integration increment must review connection ownership, interaction
-with sequence-triggered refresh, timeout cancellation, reliable cleanup,
-freshness reporting, dynamic entities and translations. Run repository CI,
-then validate on each hardware model; no physical operation was tested here.
+## Manual workflow (development only)
+
+The button appears immediately; no automatic settings refresh is registered.
+A busy connection or lock is not interrupted. If an existing basic-info read
+has left the connection open, wait for its normal idle disconnect and retry.
+A second concurrent refresh is rejected. Six documented settings reads use
+the existing encrypted exchange under one connection lock. No new pairing,
+clock synchronisation or credential requests are introduced by this action.
+Existing sequence-triggered basic reads may queue and run after the manual
+workflow releases the lock. The 20-second read deadline includes connection
+establishment; the explicit disconnect gets a separate five-second budget.
+The retry connector's max_attempts=1 does not prohibit its internal transient
+error handling. Timeout/cancellation cleanup depends on the Bluetooth backend;
+disconnect failure is reported, not treated as proof the physical link closed.
+
+Settings are namespaced with vision_ to avoid being overwritten by existing
+basic-information or advertisement reads. Valid values create dynamic
+diagnostic entities. Failed/unknown reads replace earlier values with unknown,
+not stale values. Status and last attempt completion time are always present
+(the timestamp is not a successful-read guarantee). No persistent cache.
+Initial values are unknown after restart until another manual read.
+The existing basic-info firmware and tamper decoders are untouched.
+
+Cross-check: HA 2026.11.0's ESPHome manifest pins bleak-esphome 4.0.0.
+The backend's connect cancellation path abandons an attempt, and disconnect
+includes slot settlement. HA's Bluetooth wrapper and the installed Bleak
+BlueZ backend also contain cancellation cleanup. This is source-level
+evidence, not proof of proxy release on our hardware. The connection
+library now guards delayed old-client disconnect callbacks and queued idle
+disconnect tasks against clearing a newer connection.
+
+Tests cover both model classes using a simulated encrypted GATT client,
+exact read count, no extra commands, status, stale values, concurrent reads,
+existing connection ownership, basic read queued behind manual read,
+timeout/cancellation during setup and exchange, lost connection, cleanup
+failure, catalogue translations and dynamic entity creation.
+Hardware compatibility, latency, proxy slot release and normal keypad
+operation still require a supervised test before upstream submission.
 
 ## Reference attribution
 

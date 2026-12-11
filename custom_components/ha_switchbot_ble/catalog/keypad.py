@@ -8,6 +8,8 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass as B
+from homeassistant.components.sensor import SensorDeviceClass
+from homeassistant.const import UnitOfTime
 
 from ..button import refresh_button
 from ..entity import ButtonDesc, EventDesc
@@ -23,6 +25,7 @@ from .base import (
     charging,
     diag,
     dynamic,
+    enum,
     keyed,
     problem,
     setting_number,
@@ -102,13 +105,34 @@ ENTITIES = (
     ),
 )
 
+VISION_ENTITIES = (
+    *dynamic(
+        enum("vision_backlight_mode", ("off", "auto", "on")),
+        diag("vision_backlight_level"),
+        binary("vision_key_tone"),
+        enum("vision_detection_sensitivity", ("low", "medium", "high")),
+        enum("vision_detection_trigger", ("auto", "manual", "schedule")),
+        diag("vision_deactivation_interval", device_class=SensorDeviceClass.DURATION,
+             native_unit_of_measurement=UnitOfTime.SECONDS),
+        enum("vision_voice_volume", ("mute", "low", "medium", "high")),
+        enum("vision_signal_tone_volume", ("mute", "low", "medium", "high")),
+        enum("vision_voice_language", ("english", "german")),
+    ),
+    enum("vision_settings_status", ("not_read", "reading", "complete", "partial", "busy",
+         "invalid_response", "timeout", "transport_error", "cleanup_failed", "cancelled"),
+         add="always", value_fn=lambda _d, v: v or "not_read"),
+    diag("vision_settings_last_attempt", device_class=SensorDeviceClass.TIMESTAMP, add="always"),
+    refresh_button("-refresh_vision_settings", lambda d: d.read_vision_settings()),
+)
+
+
 SPECS = (
     *(
         ModelSpec(type_, model, ENTITIES, refresh=read_keypad)
         for model, type_ in ((M.KEYPAD, "keypad"), (M.KEYPAD_TOUCH, "keypad_touch"))
     ),
     *(
-        ModelSpec(type_, model)
+        ModelSpec(type_, model, VISION_ENTITIES)
         for model, type_ in ((M.KEYPAD_VISION, "keypad_vision"),
                              (M.KEYPAD_VISION_PRO, "keypad_vision_pro"))
     ),

@@ -1,4 +1,4 @@
-"""Read-only Vision comfort settings; not yet wired to the BLE device.
+"""Read-only Vision comfort settings.
 
 Protocol reference: Aggro600/SwitchBot-Keypad-Manager, docs/PROTOCOL.md
 and keypad_settings.py (MIT, copyright 2026 Aggro600). The decoding
@@ -11,6 +11,12 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
+
+SETTINGS_KEYS = (
+    "backlight_mode", "backlight_level", "key_tone", "detection_sensitivity",
+    "detection_trigger", "deactivation_interval", "voice_volume",
+    "signal_tone_volume", "voice_language",
+)
 
 # Only documented non-credential settings. No writes or unknown registers.
 READS = (
@@ -66,7 +72,7 @@ class SettingsRead:
 
     @property
     def complete(self) -> bool:
-        return self.error is None and len(self.values) == 9 and None not in self.values.values()
+        return self.error is None and set(self.values) == set(SETTINGS_KEYS) and None not in self.values.values()
 
 
 async def read_settings(
