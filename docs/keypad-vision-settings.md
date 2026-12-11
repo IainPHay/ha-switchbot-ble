@@ -1,5 +1,7 @@
 # Vision settings — manual read development
 
+This document records the Stage 1 read-only implementation. For the subsequent opt-in controls, see [volume](keypad-vision-volume.md) and [recognition settings](keypad-vision-detection.md). The manual refresh and existing diagnostic entities remain available.
+
 Baseline: KifKick/ha-switchbot-ble 1.1.0, commit 797d60159d199dc61c578054f5e863e5e0fdf008.
 The feature branch now wires the decoder to the existing encrypted BLE
 transport and the Home Assistant catalogue. It has not been deployed or

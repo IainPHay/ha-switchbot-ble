@@ -1,7 +1,6 @@
 # B2 — Vision detection settings research
 
-Baseline B1: b70e38094a5ddf4b59c761133378504221f14798; live build de0c926. Keep the B1 branch and Stage 1 PR separate.
-Research only; no runtime changes.
+Development baseline: B1 b70e38094a5ddf4b59c761133378504221f14798. The initial research was read-only; subsequent implementation and successful physical trials are documented below.
 
 ## Sources
 
@@ -26,7 +25,7 @@ Official documentation specifies up to ten activation periods; reference
 implementation reads at most three slots and rewrites all slots.
 Do not implement schedule writes from this incomplete evidence.
 
-## Proposed register mapping (not yet write-validated on standard Vision)
+## Initial register mapping (subsequently write-validated below)
 
 | Group | Read | Write prefix | Expected value |
 | --- | --- | --- | --- |
@@ -34,7 +33,7 @@ Do not implement schedule writes from this incomplete evidence.
 | Trigger | 570F53010A | 570F52010A | 01 auto, 02 manual, 03 schedule |
 | Interval | 570F53010B | 570F52010B | seconds; reference UI range 5–60 |
 
-Current observed baseline high/auto/15, raw values 03/01/0F.
+Initial observed baseline high/auto/15, raw values 03/01/0F.
 Reference clamps unknown enum values and uses integer conversion for
 interval. Do not copy clamping/coercion: reject unknown values and
 validate actual app-supported interval choices, not merely UI bounds.
@@ -78,14 +77,14 @@ manual outside schedule). Actual app changes and manual HA reads:
 
 Other decoded fields unchanged. No HA-originated detection writes.
 Zero-second read returned success status 01 and one field byte 00
-(length 2), but current decoder _bounded(reply[1], 5, 60) returned None
+(length 2), but the Stage 1 decoder _bounded(reply[1], 5, 60) returned None
 and HA reported unknown with partial status, no failed group.
 
 ### Deferred reporting item — do not submit yet
 
 Owner requested retaining this for later reporting. Standard Vision
 firmware V28.48 offers 0 seconds and returns 01 00. Our Stage 1 decoder
-rejects it, so correction and regression test are required. The reference
+rejected it; the B2 correction and regression tests are documented below. The reference
 Keypad Manager reads the byte directly (so its decoder is not affected),
 but its number control has minimum 5 and maximum 60, omitting 0 and
 offering non-preset intermediate values. Recommend model-specific
@@ -133,15 +132,15 @@ Separate vision_detection_write diagnostics; no full-read timestamp change.
 Offline validation: 1977 tests pass on HA 2026.11.0 and 2026.12.2;
 77 added versus B1. Ruff and git diff --check pass. Entity snapshot
 uses valid detection seed values and adds exactly three opt-in selects
-for standard Vision only. No other entity changes. Physical write tests,
-app confirmation, restoration and access regression remain mandatory
-before production release. Live installation is unchanged at B1.
+for standard Vision only. No other entity changes. At this offline checkpoint, physical write tests, app confirmation,
+restoration and access regression were still outstanding. See the completed
+trial below.
 
 ## B2 physical validation — complete (2026-12-11)
 
 Test build a33395544cb28853c4b75e9df5e742f10bba80a0 installed on standard
 Vision V28.48, HA 2026.12.2. Verified 219 source files against Git tree;
-prior B1 218-file installation retained separately on HA and Bilbo.
+prior B1 218-file installation retained separately on the HA host and a local workstation.
 Config check passed; integration loaded after restart. Three new selects
 registered disabled by default; enabled for trial, with conversation,
 Alexa and Google Assistant exposure disabled. Entry reloaded and fresh
@@ -162,7 +161,11 @@ all six original response groups; original settings restored. Owner
 confirmed normal facial recognition, fingerprint and passcode access.
 Access method confirmation is owner-reported; HA does not independently
 identify biometric methods. Do not infer separate access events from the
-existing incomplete history feed. Owner requested no further checks.
+existing incomplete history feed.
 B2 closed for standard Vision scope. Pro controls and Custom scheduling
 remain deferred; no external report or modification to Stage 1 PR #7.
 GitHub CI not independently verified for this branch.
+
+## Using the controls
+
+After a manual **Refresh settings**, enable the desired configuration selects in the device's entity settings. Enabling entities can reload the integration; refresh again if values are unknown. Select only an offered value. In Custom recognition mode or with unrecognised settings, use the official app rather than the controls. If a write is not verified, return the official app to its main screen, refresh settings and inspect the actual values before attempting another change. Do not use these controls as evidence of successful access or as a replacement for normal lock operation.

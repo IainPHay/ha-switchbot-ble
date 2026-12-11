@@ -2,7 +2,7 @@
 
 This branch is stacked on the tested Stage 1 commit
 5c6e850647a8536abac39ce3fc3330ad7c67726a (upstream PR #7, not merged when
-this work began). Do not add commits to the Stage 1 PR branch.
+this work began). This follow-up leaves the Stage 1 PR branch unchanged.
 
 ## Evidence and scope
 
@@ -133,3 +133,7 @@ volume level, not a physical Vision Pro trial of this implementation.
 Offline simulations cover both models. Keep controls opt-in; upstream
 Stage 1 PR remains separate. No access credentials, alarm settings,
 detection settings or lock behaviour were changed by the trial.
+
+## Using the controls
+
+Press **Refresh settings** on the keypad's device page and enable the desired volume configuration selects in entity settings. Refresh again if enabling them reloads the integration. Select a supported level. If a write is not verified, refresh actual settings before retrying; the app should be on its main screen. Physical Vision Pro validation remains outstanding.
