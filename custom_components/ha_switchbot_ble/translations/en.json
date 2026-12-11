@@ -274,6 +274,9 @@
             },
             "allow_connect": {
                 "name": "Accepts connections"
+            },
+            "timer_running": {
+                "name": "Timer running"
             }
         },
         "button": {
@@ -484,6 +487,40 @@
             "air_purifier_light": {
                 "name": "Light"
             },
+            "bulb": {
+                "state_attributes": {
+                    "effect": {
+                        "state": {
+                            "breathing": "Preset 2",
+                            "colorful": "Rainbow",
+                            "flickering": "Preset 1",
+                            "loop": "Loop",
+                            "music": "Music",
+                            "preset_10": "Preset 10",
+                            "preset_11": "Preset 11",
+                            "preset_12": "Preset 12",
+                            "preset_13": "Preset 13",
+                            "preset_14": "Preset 14",
+                            "preset_15": "Preset 15",
+                            "preset_16": "Preset 16",
+                            "preset_17": "Preset 17",
+                            "preset_18": "Preset 18",
+                            "preset_19": "Preset 19",
+                            "preset_20": "Preset 20",
+                            "preset_3": "Preset 3",
+                            "preset_4": "Preset 4",
+                            "preset_5": "Preset 5",
+                            "preset_6": "Preset 6",
+                            "preset_7": "Preset 7",
+                            "preset_8": "Preset 8",
+                            "preset_9": "Preset 9"
+                        }
+                    },
+                    "preset_modes": {
+                        "name": "Preset modes"
+                    }
+                }
+            },
             "circulator_fan_pro_light": {
                 "name": "Light"
             },
@@ -498,6 +535,7 @@
                             "christmas": "Christmas",
                             "colorful": "Colorful",
                             "cool": "Cool",
+                            "dining": "Dining",
                             "dream": "Dream",
                             "dynamic": "Dynamic",
                             "energy": "Energy",
@@ -507,11 +545,14 @@
                             "flickering": "Flickering",
                             "flow": "Flow",
                             "forest": "Forest",
+                            "full_light": "Full light",
                             "game": "Game",
                             "halloween": "Halloween",
                             "heartbeat": "Heartbeat",
+                            "leisure": "Leisure",
                             "lightning": "Lightning",
                             "meditation": "Meditation",
+                            "midnight": "Midnight",
                             "modern": "Modern",
                             "movie": "Movie",
                             "mystery": "Mystery",
@@ -519,11 +560,13 @@
                             "ocean": "Ocean",
                             "party": "Party",
                             "rainbow": "Rainbow",
+                            "reading": "Reading",
                             "relax": "Relax",
                             "rock": "Rock",
                             "romance": "Romance",
                             "rose": "Rose",
                             "sleep": "Sleep",
+                            "sleeping": "Sleeping",
                             "smooth": "Smooth",
                             "starlight": "Starlight",
                             "starlit_sky": "Starlit Sky",
@@ -532,6 +575,44 @@
                             "sunset": "Sunset",
                             "valentine_day": "Valentine's Day",
                             "vitality": "Vitality",
+                            "waves": "Waves"
+                        }
+                    }
+                }
+            },
+            "main_light": {
+                "name": "Main light"
+            },
+            "ring": {
+                "name": "Colour ring",
+                "state_attributes": {
+                    "effect": {
+                        "state": {
+                            "alarm": "Alarm",
+                            "cherry_blossom": "Cherry Blossom",
+                            "christmas": "Christmas",
+                            "dream": "Dream",
+                            "dynamic": "Dynamic",
+                            "energy": "Energy",
+                            "fireworks": "Fireworks",
+                            "game": "Game",
+                            "halloween": "Halloween",
+                            "heartbeat": "Heartbeat",
+                            "lightning": "Lightning",
+                            "meditation": "Meditation",
+                            "movie": "Movie",
+                            "mystery": "Mystery",
+                            "new_year": "New Year",
+                            "party": "Party",
+                            "rainbow": "Rainbow",
+                            "rock": "Rock",
+                            "romance": "Romance",
+                            "sleep": "Sleep",
+                            "starlight": "Starlight",
+                            "starlit_sky": "Starlit Sky",
+                            "sunrise": "Sunrise",
+                            "sunset": "Sunset",
+                            "valentine_day": "Valentine's Day",
                             "waves": "Waves"
                         }
                     }
@@ -598,6 +679,18 @@
             },
             "temperature_calibration": {
                 "name": "Temperature calibration"
+            },
+            "music_sensitivity": {
+                "name": "Music sensitivity"
+            },
+            "scene_speed": {
+                "name": "Scene speed"
+            },
+            "effect_speed": {
+                "name": "Effect speed"
+            },
+            "bead_count": {
+                "name": "LED count"
             }
         },
         "select": {
@@ -733,6 +826,33 @@
                     "performance": "Performance",
                     "quiet": "Quiet",
                     "quietdrift": "QuietDrift"
+                }
+            },
+            "timer_fade": {
+                "name": "Timer fade",
+                "state": {
+                    "0": "Off",
+                    "5": "5 s",
+                    "15": "15 s",
+                    "30": "30 s",
+                    "60": "1 min",
+                    "300": "5 min",
+                    "600": "10 min",
+                    "900": "15 min",
+                    "1800": "30 min",
+                    "2700": "45 min",
+                    "3600": "1 h"
+                }
+            },
+            "music_style": {
+                "name": "Music style",
+                "state": {
+                    "beat": "Beat",
+                    "audio_wave": "Audio wave",
+                    "bloom": "Bloom",
+                    "collision": "Collision",
+                    "flow": "Flow",
+                    "energy": "Energy"
                 }
             }
         },
@@ -988,6 +1108,24 @@
                     "horizontal": "Horizontal slats",
                     "vertical": "Vertical slats"
                 }
+            },
+            "usage_day_time": {
+                "name": "Lit time (last day)"
+            },
+            "usage_day_energy": {
+                "name": "Energy (last day)"
+            },
+            "usage_week_time": {
+                "name": "Lit time (7 days)"
+            },
+            "usage_week_energy": {
+                "name": "Energy (7 days)"
+            },
+            "usage_month_time": {
+                "name": "Lit time (month)"
+            },
+            "usage_month_energy": {
+                "name": "Energy (month)"
             }
         },
         "switch": {
@@ -1093,6 +1231,12 @@
             },
             "touch_and_go": {
                 "name": "Touch & Go"
+            },
+            "music": {
+                "name": "Music mode"
+            },
+            "night_light": {
+                "name": "Night light"
             }
         },
         "vacuum": {

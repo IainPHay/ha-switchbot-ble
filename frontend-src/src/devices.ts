@@ -4,16 +4,20 @@ import {
   mdiAirPurifier,
   mdiBlindsHorizontal,
   mdiBluetooth,
+  mdiCandle,
+  mdiCeilingLight,
   mdiCurtains,
   mdiDialpad,
   mdiDoorOpen,
   mdiFan,
+  mdiFloorLamp,
   mdiGarage,
   mdiGauge,
   mdiLedStrip,
   mdiLightbulbOutline,
   mdiLock,
   mdiMotionSensor,
+  mdiOutdoorLamp,
   mdiPowerSocketEu,
   mdiRadiator,
   mdiRobot,
@@ -57,7 +61,11 @@ const MODEL_ICONS: [RegExp, string][] = [
   [/motion|presence/, mdiMotionSensor],
   [/leak/, mdiWaterAlert],
   [/garage/, mdiGarage],
-  [/strip|rope|bar/, mdiLedStrip],
+  [/strip|rope|light_bars/, mdiLedStrip],
+  [/floor_lamp/, mdiFloorLamp],
+  [/outdoor_light/, mdiOutdoorLamp],
+  [/candle/, mdiCandle],
+  [/ceiling/, mdiCeilingLight],
   [/^bot$/, mdiRobot],
   [/air_purifier/, mdiAirPurifier],
   [/thermostat_radiator/, mdiRadiator],
@@ -66,7 +74,9 @@ const MODEL_ICONS: [RegExp, string][] = [
 ];
 
 export function deviceIcon(device: SwitchbotDevice): string {
-  const match = MODEL_ICONS.find(([re]) => re.test(device.model));
+  // backend values ("Strip Light 3", "WoStrip") and slugs alike
+  const model = device.model.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  const match = MODEL_ICONS.find(([re]) => re.test(model));
   if (match) return match[1];
   if (device.kind === "appliance" && device.model.includes("vacuum")) return mdiRobotVacuum;
   if (device.kind === "appliance" && device.model.includes("humidifier")) return mdiWaterPercent;

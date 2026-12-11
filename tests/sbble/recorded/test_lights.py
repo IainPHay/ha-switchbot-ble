@@ -24,9 +24,10 @@ LIGHT_MODELS = sorted(
 )
 DEVICE_MODELS = sorted((
     Model.COLOR_BULB, Model.LIGHT_STRIP, Model.CEILING_LIGHT, Model.CEILING_LIGHT_PRO,
-    Model.FLOOR_LAMP, Model.STRIP_LIGHT_3, Model.RGBICWW_STRIP_LIGHT, Model.RGBICWW_FLOOR_LAMP,
+    Model.FLOOR_LAMP, Model.STRIP_LIGHT_3, Model.NEON_LAMP, Model.RGBICWW_STRIP_LIGHT,
+    Model.RGBICWW_FLOOR_LAMP,
     Model.RGBICWW_LIGHT_BARS, Model.PERMANENT_OUTDOOR_LIGHT, Model.CANDLE_WARMER_LAMP,
-    Model.RGBIC_NEON_ROPE_LIGHT, Model.RGBIC_NEON_WIRE_ROPE_LIGHT,
+    Model.RGBIC_NEON_ROPE_LIGHT, Model.RGBIC_NEON_WIRE_ROPE_LIGHT, Model.RGBICWW_CEILING_LIGHT,
 ), key=str)
 
 
@@ -104,7 +105,8 @@ OPERATIONS = [
     ("set_effect", ("nope",)),
 ]
 CEILING_OPERATIONS = [("set_night_light", (True,)), ("set_night_light", (False,)),
-                      ("set_night_light", (True, 35)), ("set_night_light", (False, 120))]
+                      ("set_daylight", (35, 3000)), ("set_daylight", (120, 3000)),
+                      ("update", ()), ("read_settings", ())]
 
 
 def _outcome(coro_fn) -> tuple:

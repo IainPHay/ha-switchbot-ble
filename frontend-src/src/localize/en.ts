@@ -98,6 +98,18 @@ export const en = {
       lowbatt: "Low battery",
     } as Record<string, string>,
   },
+  light: {
+    brightness: "Brightness",
+    effect: "Effect",
+    no_effect: "— none —",
+    color_temp: "Colour temperature",
+    // transition modes of the Color Bulb's dynamic presets, as the app names them
+    mode_fade_in: "Fade in",
+    mode_fade_out: "Fade out",
+    mode_display: "Display",
+    mode_breath: "Breath",
+    mode_flash: "Flash",
+  },
   sensor: {
     intro:
       "Correct readings that differ from a trusted reference. The offset is added in Home Assistant to the value the sensor sends; the device and the SwitchBot app are not changed.",

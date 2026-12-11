@@ -31,7 +31,7 @@ SNAPSHOTS = Path(__file__).parent / "snapshots"
 
 
 # parsed by the library, but no entities for it (not in Home Assistant core either)
-UNSUPPORTED = {M.RGBICWW_CEILING_LIGHT}
+UNSUPPORTED: set[M] = set()
 
 # the models whose commands are encrypted (the catalog said so before the class did)
 ENCRYPTED = {
@@ -40,9 +40,10 @@ ENCRYPTED = {
     M.KEYPAD_VISION_PRO, M.SMART_THERMOSTAT_RADIATOR, M.AIR_PURIFIER_JP, M.AIR_PURIFIER_US,
     M.AIR_PURIFIER_TABLE_JP, M.AIR_PURIFIER_TABLE_US, M.CIRCULATOR_FAN_PRO,
     M.EVAPORATIVE_HUMIDIFIER, M.RELAY_SWITCH_1, M.RELAY_SWITCH_1PM, M.PLUG_MINI_EU,
-    M.RELAY_SWITCH_2PM, M.FLOOR_LAMP, M.STRIP_LIGHT_3, M.RGBICWW_STRIP_LIGHT,
+    M.RELAY_SWITCH_2PM, M.FLOOR_LAMP, M.STRIP_LIGHT_3, M.NEON_LAMP, M.RGBICWW_STRIP_LIGHT,
     M.RGBICWW_FLOOR_LAMP, M.RGBICWW_LIGHT_BARS, M.PERMANENT_OUTDOOR_LIGHT,
     M.CANDLE_WARMER_LAMP, M.RGBIC_NEON_ROPE_LIGHT, M.RGBIC_NEON_WIRE_ROPE_LIGHT,
+    M.RGBICWW_CEILING_LIGHT,
     M.CURTAIN_TRACK_4,
     M.GARAGE_DOOR_OPENER,
 }
@@ -73,7 +74,12 @@ def test_entity_snapshot() -> None:
         env={**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(ROOT), os.environ.get("PYTHONPATH")]))},
     ).stdout
     expected = json.loads((SNAPSHOTS / "ha_switchbot_ble.json").read_text())
-    assert json.loads(out) == expected
+    actual = json.loads(out)
+    # no platform setup and no entity's state attributes raise (#6)
+    errors = {(t, e["platform"], e.get("key")): e["error"]
+              for t, ents in actual.items() for e in ents if "error" in e}
+    assert not errors
+    assert actual == expected
 
 
 # --- values ---------------------------------------------------------------------

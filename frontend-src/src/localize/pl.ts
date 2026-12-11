@@ -100,6 +100,17 @@ export const pl: Strings = {
       lowbatt: "Niska bateria",
     },
   },
+  light: {
+    brightness: "Jasność",
+    effect: "Efekt",
+    no_effect: "— brak —",
+    color_temp: "Temperatura barwy",
+    mode_fade_in: "Rozjaśnianie",
+    mode_fade_out: "Ściemnianie",
+    mode_display: "Wyświetlanie",
+    mode_breath: "Oddychanie",
+    mode_flash: "Błysk",
+  },
   sensor: {
     intro:
       "Popraw odczyty, które różnią się od zaufanego wzorca. Offset jest dodawany w Home Assistant do wartości wysyłanej przez czujnik; urządzenie i aplikacja SwitchBot się nie zmieniają.",

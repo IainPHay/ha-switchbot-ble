@@ -8,8 +8,11 @@ Commands are captured at ``Device._exchange`` (plain payloads, above encryption)
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
+import re
+import time
 from typing import Any
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
@@ -61,6 +64,58 @@ from custom_components.ha_switchbot_ble.sbble.devices.keypads.keypad_history imp
     parse_keypad_record,
 )
 from custom_components.ha_switchbot_ble.sbble.devices.keypads.keypad_touch import KeypadTouch
+from custom_components.ha_switchbot_ble.sbble.devices.lights.candle_warmer_lamp import (
+    CandleWarmerLamp,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.ceiling_light import CeilingLight
+from custom_components.ha_switchbot_ble.sbble.devices.lights.ceiling_light_base import (
+    CeilingLightColorMode,
+    parse_ceiling,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.ceiling_light_pro import (
+    CeilingLightPro,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.color_bulb import (
+    RAINBOW,
+    USAGE_KEYS,
+    BulbColorMode,
+    ColorBulb,
+    DynamicPreset,
+    parse_bulb,
+    parse_preset_header,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.floor_lamp import FloorLamp
+from custom_components.ha_switchbot_ble.sbble.devices.lights.light_base import ColorMode
+from custom_components.ha_switchbot_ble.sbble.devices.lights.light_strip import LightStrip
+from custom_components.ha_switchbot_ble.sbble.devices.lights.neon_lamp import NeonLamp
+from custom_components.ha_switchbot_ble.sbble.devices.lights.permanent_outdoor_light import (
+    PermanentOutdoorLight,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.presets import (
+    RGBIC_EFFECTS,
+    STRIP_SCENES,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.rgbic_neon_rope_light import (
+    RgbicNeonRopeLight,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.rgbic_neon_wire_rope_light import (
+    RgbicNeonWireRopeLight,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.rgbicww_ceiling_light import (
+    RgbicwwCeilingLight,
+    parse_rgbicww_ceiling,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.rgbicww_floor_lamp import (
+    RgbicwwFloorLamp,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.rgbicww_light_bars import (
+    RgbicwwLightBars,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.rgbicww_strip_light import (
+    RgbicwwStripLight,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.strip_base import StripLightColorMode
+from custom_components.ha_switchbot_ble.sbble.devices.lights.strip_light_3 import StripLight3
 from custom_components.ha_switchbot_ble.sbble.devices.locks.lock import Lock
 from custom_components.ha_switchbot_ble.sbble.devices.locks.lock2 import night_mode
 from custom_components.ha_switchbot_ble.sbble.devices.locks.lock_base import (
@@ -289,7 +344,7 @@ def test_calibration_commands() -> None:
 
 
 def test_calibration_rejects_other_models() -> None:
-    # Lock Vision / Vision Pro are calibrated by another app plugin, not by us
+    # Lock Vision / Vision Pro calibrate differently in the app; not supported here
     assert not hasattr(LockVision, "calibration_command")
     assert not hasattr(LockVisionPro, "calibration_command")
 
@@ -1431,3 +1486,1080 @@ def test_cover_settings_reads() -> None:
     assert sent(bt) == ["5702", "570f460100", "570f460402", "570f46040300"]
     assert bt.data["charge_status"] == "solar_full" and bt.data["solar_panel"] is True
     assert bt.data["motor_mode"] == "quiet" and bt.data["move_state"] == "stopped"
+
+
+# ============================================================================
+# light strips (docs/light-strips.md; app 10.12, no device tested)
+# ============================================================================
+
+DOC = Path(__file__).parents[2] / "docs" / "light-strips.md"
+RGBIC_LIGHTS = (RgbicwwStripLight, RgbicwwFloorLamp, RgbicwwLightBars, PermanentOutdoorLight,
+                RgbicNeonRopeLight, RgbicNeonWireRopeLight)
+SCENE_LIGHTS = (LightStrip, StripLight3, FloorLamp, NeonLamp)
+FAMILY = (StripLight3, FloorLamp, NeonLamp, CandleWarmerLamp, *RGBIC_LIGHTS)  # the app's floor-lamp family
+
+
+def _light(cls, replies=(), data: dict[str, Any] | None = None):
+    """A light with its own update() (operations read the status themselves)."""
+    device = make(cls, replies, data, encrypted=cls is not LightStrip)
+    del device.update  # the class's update again
+    return device
+
+
+def _doc_rows(heading: str) -> list[tuple[str, int, int, list[str]]]:
+    """(our key, id / animation, speed, colours) of a section 5 table, in list order."""
+    if not DOC.exists():
+        pytest.skip("docs/ not available")
+    text = DOC.read_text()
+    part = text[text.index(heading):]
+    part = part[:part.find("\n### ", 1) if "\n### " in part[1:] else None]
+    rows = []
+    for line in part.splitlines():
+        if m := re.match(r"\| \d+ \| [^|]+ \| `(\w+)` \| (\d+)[^|]*\| (\d+) \| (.*) \|$", line):
+            rows.append((m[1], int(m[2]), int(m[3]), re.findall(r"`([0-9A-F]{6})`", m[4])))
+    return rows
+
+
+def _chunks(colours: list[str]) -> list[tuple[int, str]]:
+    return [(i, "".join(colours[i:i + 3]).lower()) for i in range(0, len(colours), 3)]
+
+
+def test_light_effects_match_the_doc_tables() -> None:
+    """All 26 RGBIC effects: colour packets, then the speed once (cloud rate)."""
+    rows = _doc_rows("### Default RGBIC effects")
+    assert len(rows) == 26
+    for cls in RGBIC_LIGHTS:
+        assert _light(cls).effect_keys() == [r[0] for r in rows]  # the app's order
+    for key, effect_id, speed, colours in rows:
+        dev = _light(RgbicwwStripLight, [b"\x01"] * 8, {"brightness": 40})
+        assert run(dev.set_effect(key))
+        n = len(colours)
+        expected = [f"570f490d01{effect_id & 0xFF:02x}{(effect_id >> 8) << 4 | n:02x}{o:02x}{rgb}"
+                    for o, rgb in _chunks(colours)]
+        expected.append(f"570f490d03{speed:02x}")
+        assert sent(dev)[:-1] == expected, key
+        assert sent(dev)[-1] == "570f4a01"  # the effect reply carries no status
+
+
+def test_light_scenes_match_the_doc_tables() -> None:
+    """All 16 scenes: header with the current brightness, then 3-colour packets."""
+    rows = _doc_rows("### Default strip scenes")
+    assert len(rows) == 16
+    for cls in SCENE_LIGHTS:
+        assert _light(cls).effect_keys() == [r[0] for r in rows]
+    for key, anim, rate, colours in rows:
+        for cls in SCENE_LIGHTS:
+            dev = _light(cls, [b"\x01"] * 8, {"brightness": 35})
+            assert run(dev.set_effect(key))
+            n = len(colours)
+            expected = [f"570f49070200{anim:02x}23{rate:02x}",
+                        *(f"570f49070100{n:02x}{o:02x}{rgb}" for o, rgb in _chunks(colours))]
+            assert sent(dev)[:-1] == expected, (cls.__name__, key)
+
+
+def test_light_preset_tables_against_literal_frames() -> None:
+    """A few frames written out (sunset scene at 60 %, Christmas effect)."""
+    sunset = next(p for p in STRIP_SCENES if p.key == "sunset")
+    christmas = next(p for p in RGBIC_EFFECTS if p.key == "christmas")
+    assert len(STRIP_SCENES) == 16 and len(RGBIC_EFFECTS) == 26
+    assert sunset.name == "Sunset" and christmas.mode == 0x38
+    dev = _light(StripLight3, [b"\x01"] * 6, {"brightness": 60})
+    run(dev.set_effect("Sunset"))
+    assert sent(dev)[:4] == ["570f49070200033c3c", "570f490701000900ff9000ed8c04dd5800",
+                             "570f490701000903ff2e008e0b004f0500",
+                             "570f4907010009063f0010270056140033"]
+    dev = _light(PermanentOutdoorLight, [b"\x01"] * 6)
+    run(dev.set_effect("christmas"))
+    assert sent(dev)[:3] == ["570f490d01380400dc143c228b22daa520", "570f490d0138040332cd32",
+                             "570f490d0364"]
+
+
+def test_light_scene_brightness() -> None:
+    # unknown brightness: the old fixed 60 %; explicit brightness wins; never 0
+    dev = _light(LightStrip, [b"\x01"] * 4)
+    run(dev.set_effect("christmas"))
+    assert sent(dev)[0] == "570f49070200033c01"
+    dev = _light(StripLight3, [b"\x01"] * 4, {"brightness": 35})
+    run(dev.set_effect("christmas", 80))
+    assert sent(dev)[0] == "570f49070200035001"
+    dev = _light(FloorLamp, [b"\x01"] * 4, {"brightness": 35})
+    run(dev.set_effect("christmas", 0))
+    assert sent(dev)[0] == "570f49070200030101"
+    # RGBIC effects carry no brightness: one asked for follows them
+    dev = _light(RgbicwwLightBars, [b"\x01"] * 4 + [b"\x01"])
+    run(dev.set_effect("romance", 30))
+    assert sent(dev) == ["570f490d01350100ff10ee", "570f490d0364", "570f4901141e", "570f4a01"]
+    with pytest.raises(ValueError):
+        run(_light(StripLight3).set_effect("christmas", 101))
+
+
+def test_light_unknown_modes_are_unknown() -> None:
+    assert StripLightColorMode(8) is StripLightColorMode.UNKNOWN
+    assert StripLightColorMode(1) is StripLightColorMode.SEGMENTED
+    assert StripLightColorMode(7) is StripLightColorMode.EFFECT
+    for cls in (LightStrip, StripLight3, FloorLamp, RgbicwwStripLight):
+        for mode in range(16):
+            dev = _light(cls, data={"color_mode": mode})
+            assert dev.color_mode in ColorMode, (cls.__name__, mode)
+        assert _light(cls, data={"color_mode": 9}).color_mode is ColorMode.OFF
+        assert _light(cls, data={"color_mode": 7}).color_mode is ColorMode.EFFECT
+
+
+@pytest.mark.parametrize("status, ok", [
+    (0x01, True), (0x06, True), (0x0C, True), (0x80, True), (0x81, True), (0xFE, True),
+    (0x00, False), (0x02, False), (0x05, False), (0x07, False), (0x0E, False), (0x7F, False),
+    (0xFF, False),
+])
+def test_light_reply_acceptance(status: int, ok: bool) -> None:
+    for cls in FAMILY:
+        assert _light(cls)._accepted(bytes([status])) is ok, cls.__name__
+    assert _light(LightStrip)._accepted(bytes([status])) is (status == 0x01)
+
+
+# 570F4A01 layout: [1] bit 7 on, [2] brightness, [3..5] RGB, [7..8] K, [9] colour index, [10] mode
+STATUS = bytes.fromhex("01" "80" "32" "ff8000" "00" "0bb8" "ff" "06")  # on, 50 %, 3000 K, white
+
+
+def test_light_state_from_the_set_reply() -> None:
+    # floor-lamp family: colour, colour temperature, brightness answer with the status
+    for method, args, frame in (("set_rgb", (50, 255, 128, 0), "570f49011232ff8000"),
+                                ("set_color_temp", (50, 3000), "570f490111320bb8"),
+                                ("set_brightness", (50,), "570f49011432")):
+        dev = _light(StripLight3, [b"\x06" + STATUS[1:]])
+        assert run(getattr(dev, method)(*args))
+        assert sent(dev) == [frame]  # no read afterwards
+        assert dev.data["brightness"] == 50 and dev.color_temp == 3000 and dev.rgb == (255, 128, 0)
+        assert dev.color_mode is ColorMode.COLOR_TEMP
+    # a short reply: read the status
+    dev = _light(RgbicwwStripLight, [b"\x01", STATUS])
+    run(dev.set_rgb(50, 1, 2, 3))
+    assert sent(dev) == ["570f49011232010203", "570f4a01"]
+    # on / off (reply layout not known): status read, never the firmware
+    dev = _light(FloorLamp, [b"\x01", STATUS])
+    run(dev.turn_on())
+    assert sent(dev) == ["570f490101", "570f4a01"] and dev.on is True
+    # legacy strip: brightness answers with the status, colour does not (app 10.12)
+    dev = _light(LightStrip, [STATUS])
+    run(dev.set_brightness(50))
+    assert sent(dev) == ["570f49011432"]
+    dev = _light(LightStrip, [b"\x01", STATUS])
+    run(dev.set_rgb(50, 255, 128, 0))
+    assert sent(dev) == ["570f49011232ff8000", "570f4a01"]
+    # Candle: the status is 3 bytes
+    dev = _light(CandleWarmerLamp, [bytes.fromhex("06 80 1e")])
+    assert run(dev.set_brightness(30))
+    assert sent(dev) == ["570f4901141e"] and dev.data == {"isOn": True, "brightness": 30}
+
+
+def test_light_update_reads_the_status_only() -> None:
+    dev = _light(StripLight3, [STATUS])
+    run(dev.update())
+    assert sent(dev) == ["570f4a01"] and "firmware" not in dev.data
+    candle = _light(CandleWarmerLamp, [bytes.fromhex("01 85")])  # too short: ignored
+    run(candle.update())
+    assert candle.data == {}
+
+
+# 570F4A05: [1..5] ?, [6..9] seconds (end time on the legacy strip), [10] on, [11] fade?, [12..13] fade
+TIMER_REPLY = bytes.fromhex("01 0000000000 00000e10 00 01 012c")
+
+
+def test_light_settings_read_per_family() -> None:
+    dev = _light(StripLight3, [bytes.fromhex("01 00 2a"), bytes.fromhex("01 02"), TIMER_REPLY,
+                               bytes.fromhex("01 01 03 ff 32 0a 50 00 2a"), bytes.fromhex("01 ff")])
+    run(dev.read_settings())
+    assert sent(dev) == ["570003", "570f4a02", "570f4a05", "570f4a0700", "570f4a080100"]
+    assert {k: dev.data[k] for k in ("firmware", "power_on_state", "off_timer", "timer_fade",
+                                     "scene_speed", "music_sensitivity", "music_multi")} == {
+        "firmware": 4.2, "power_on_state": "off", "off_timer": 60, "timer_fade": "300",
+        "scene_speed": 10, "music_sensitivity": 80, "music_multi": 255}
+    # RGBIC with firmware >= 7: speed, music style, bead count
+    dev = _light(RgbicwwStripLight, [bytes.fromhex("01 00 07"), bytes.fromhex("01 00"),
+                                     TIMER_REPLY[:11], _effect_params(0, 128, 3),
+                                     bytes.fromhex("01 02"), bytes.fromhex("01 00"),
+                                     bytes.fromhex("01 28")])
+    run(dev.read_settings())
+    assert sent(dev)[3:] == ["570f4a0d02", "570f4a0800", "570f4a080100", "570f4a03"]
+    assert dev.data["effect_speed"] == 128 and dev.data["music_style"] == "bloom"
+    assert dev.data["bead_count"] == 40 and dev.data["power_on_state"] == "last_state"
+    assert dev.data["timer_fade"] == "0" and dev.data["music_sensitivity"] == 100  # defaults
+    # older firmware, or a model without the setting: no bead count read
+    dev = _light(RgbicwwLightBars, [bytes.fromhex("01 00 09")] + [b"\x05"] * 5)
+    run(dev.read_settings())
+    assert "570f4a03" not in sent(dev) and "power_on_state" not in dev.data  # 05: refused
+    # Candle: no music, no speed
+    dev = _light(CandleWarmerLamp, [bytes.fromhex("01 00 0a"), bytes.fromhex("01 01"), TIMER_REPLY])
+    run(dev.read_settings())
+    assert sent(dev) == ["57000300", "570f4a02", "570f4a05"] and dev.data["power_on_state"] == "on"
+
+
+def test_light_settings_writes() -> None:
+    dev = _light(FloorLamp, [b"\x01"] * 8, {"brightness": 50})
+    run(dev.set_power_on_state("last_state"))
+    run(dev.set_timer_fade("30"))
+    run(dev.set_off_timer(90))
+    run(dev.set_off_timer(0))
+    assert sent(dev) == ["570f490200", "570f4905" "00001518" "00" "01" "001e",
+                         "570f4905" "00000000" "00" "01" "001e"]
+    assert dev.data["off_timer"] == 0 and dev.data["timer_running"] is False
+    with pytest.raises(ValueError):
+        run(dev.set_timer_fade("7"))
+    with pytest.raises(ValueError):
+        run(dev.set_power_on_state("maybe"))
+    # legacy strip: the timer holds the end time (?)
+    dev = _light(LightStrip, [b"\x01"])
+    with patch("time.time", return_value=1_700_000_000):
+        run(dev.set_off_timer(1, 0))
+    assert sent(dev) == [f"570f4905{1_700_000_060:08x}000000" "00"]
+    # a refused write raises
+    dev = _light(StripLight3, [b"\x05"])
+    with pytest.raises(OperationError):
+        run(dev.set_power_on_state("on"))
+
+
+def test_light_speed_settings() -> None:
+    # scene: the running built-in scene again with the new rate
+    dev = _light(StripLight3, [b"\x01"] * 4, {"color_mode": 3, "effect": "relax", "brightness": 20})
+    run(dev.set_scene_speed(12))
+    assert sent(dev) == ["570f4907020003140c", "570f490701000400ff8c00ff7200ff1d00",
+                         "570f490701000403ff5500"]
+    assert dev.data["scene_speed"] == 12
+    with pytest.raises(OperationError):  # no built-in scene running
+        run(_light(StripLight3, data={"color_mode": 2}).set_scene_speed(5))
+    # RGBIC: the speed byte alone
+    dev = _light(RgbicNeonWireRopeLight, [b"\x01"])
+    run(dev.set_effect_speed(128))
+    assert sent(dev) == ["570f490d0380"] and dev.data["effect_speed"] == 128
+
+
+def test_light_music_frames() -> None:
+    # strip family: 570F4908 02 {multi} 04 {brightness} 04 {sensitivity} 00
+    dev = _light(NeonLamp, [b"\x01", STATUS[:10] + b"\x04"], {"brightness": 50})
+    run(dev.set_music(True))
+    assert sent(dev) == ["570f490802ff04320464" "00", "570f4a01"] and dev.is_music_on()
+    run_dev = _light(StripLight3, [b"\x01"], {"brightness": 50, "color_mode": 4, "music_multi": 0})
+    run(run_dev.set_music_sensitivity(30))  # music on: sent at once
+    assert sent(run_dev) == ["570f490802000432041e00"]
+    idle = _light(StripLight3, [], {"color_mode": 2})
+    run(idle.set_music_sensitivity(30))  # music off: kept for the next start
+    assert sent(idle) == [] and idle.data["music_sensitivity"] == 30
+    # RGBIC: 570F4908 02 {multi} {style} {brightness} 00 {sensitivity} {00 Beat | 02}
+    dev = _light(RgbicwwFloorLamp, [b"\x01", STATUS[:10] + b"\x04", b"\x01"], {"brightness": 50})
+    run(dev.set_music(True))
+    assert sent(dev)[0] == "570f490802ff00320064" "00"
+    run(dev.set_music_style("energy"))
+    assert sent(dev)[2] == "570f490802ff05320064" "02"
+    with pytest.raises(ValueError):
+        run(dev.set_music_style("disco"))
+    # off: back to the last colour (?)
+    dev = _light(StripLight3, [STATUS], {"brightness": 50, "color_mode": 4})
+    dev._state.update(r=1, g=2, b=3)
+    run(dev.set_music(False))
+    assert sent(dev) == ["570f49011232010203"]
+    with pytest.raises(OperationError):
+        run(_light(CandleWarmerLamp).set_music(True))
+
+
+def test_light_bead_count() -> None:
+    dev = _light(PermanentOutdoorLight, [b"\x01"])
+    run(dev.set_bead_count(72))
+    assert sent(dev) == ["570f490348"] and dev.data["bead_count"] == 72
+    with pytest.raises(ValueError):
+        run(_light(RgbicwwStripLight).set_bead_count(73))
+    with pytest.raises(OperationError):
+        run(_light(RgbicwwFloorLamp).set_bead_count(10))
+
+
+def test_light_colour_temperature_only_with_white() -> None:
+    for cls in (LightStrip, RgbicNeonRopeLight, RgbicNeonWireRopeLight, CandleWarmerLamp):
+        dev = _light(cls, [STATUS])
+        run(dev.update())
+        assert dev.color_temp is None and "cw" not in dev.data, cls.__name__
+    dev = _light(RgbicwwFloorLamp, [STATUS])
+    run(dev.update())
+    assert dev.color_temp == 3000
+
+
+def _strip_adv(service_code: str, mfr_tail: str) -> Any:
+    service = bytes(6) + bytes.fromhex(service_code) if len(service_code) > 2 \
+        else bytes.fromhex(service_code) + b"\x00\x64"
+    adv = AdvertisementData(None, {2409: MAC + bytes.fromhex(mfr_tail)},
+                            {"0000fd3d-0000-1000-8000-00805f9b34fb": service}, [], None, -60, ())
+    return parse(BLE, adv)
+
+
+def test_light_neon_lamp() -> None:
+    adv = _strip_adv("0010d0b2", "07" "b2" "82" "00" * 9 + "0bb8")
+    assert adv.model is Model.NEON_LAMP and adv.name == "RGB Neon Rope Light"
+    assert _strip_adv("0110d0b2", "07b282").model is Model.NEON_LAMP  # pair mode
+    assert CLOUD_MODELS["W1102002"] is Model.NEON_LAMP
+    dev = _light(NeonLamp, [b"\x01"] * 4, {"brightness": 20})
+    assert dev.color_modes == {ColorMode.RGB} and dev.color_temp is None
+    assert dev.effect_keys()[:2] == ["christmas", "halloween"]  # 4907 scenes
+    run(dev.set_effect("halloween"))
+    assert sent(dev)[0] == "570f49070200051404"
+    with pytest.raises(OperationError):
+        run(dev.set_color_temp(50, 3000))  # no white tab in the app
+    assert _light(NeonLamp, data={"color_mode": 6}).color_mode is ColorMode.RGB
+
+
+def test_light_cloud_models() -> None:
+    assert CLOUD_MODELS["W1102005"] is Model.RGBIC_NEON_WIRE_ROPE_LIGHT
+    assert CLOUD_MODELS["W1102006"] is Model.RGBIC_NEON_ROPE_LIGHT
+    assert CLOUD_MODELS["W1102007"] is Model.PERMANENT_OUTDOOR_LIGHT
+    assert CLOUD_MODELS["W1123000"] is Model.CANDLE_WARMER_LAMP
+
+
+def test_light_advertisements() -> None:
+    # floorLamp rule: on 50 %, timer running, scene; preview; 3000 K at [16..17]
+    preview = "fc0000000000"  # first colour 0b111111 -> white, rest empty
+    adv = _strip_adv("0010d0b1", "07" "b2" "83" + preview + "00" + "0bb8")
+    assert adv.data == {"sequence_number": 7, "isOn": True, "brightness": 50, "color_mode": 3,
+                        "timer_running": True, "color_preview": ["#FFFFFF"], "cw": 3000}
+    # the same, shorter than 18 bytes: still on / brightness / mode (app: each rule alone)
+    adv = _strip_adv("0010d0b0", "07" "32" "02")
+    assert adv.data == {"sequence_number": 7, "isOn": False, "brightness": 50, "color_mode": 2,
+                        "timer_running": False}
+    # colour preview: 2 bits a channel, (c + 1) * 64 - 1; zero colours skipped
+    # 0x18 = 000110|00..: R0 G1 B2 = #3F7FBF; the last 6 bits 000001 = #3F3F7F
+    adv = _strip_adv("72", "07" "b2" "02" "18" "00" "00" "00" "00" "01")
+    assert adv.model is Model.LIGHT_STRIP and "cw" not in adv.data
+    assert adv.data["color_preview"] == ["#3F7FBF", "#3F3F7F"]
+    # rgbic rule: colour temperature at [10..11]
+    adv = _strip_adv("0010d0b3", "07" "b2" "06" "00" "15" "7c")
+    assert adv.data["cw"] == 5500 and adv.data["color_mode"] == 6
+    dev = _light(RgbicwwStripLight)
+    dev.merge(adv.data)
+    assert dev.color_temp == 5500 and dev.color_mode is ColorMode.COLOR_TEMP
+    # candle rule: timer bit only
+    adv = _strip_adv("001122b8", "07" "9e" "80")
+    assert adv.data == {"sequence_number": 7, "isOn": True, "brightness": 30, "timer_running": True}
+
+
+def _effect_params(effect_id: int, speed: int, count: int) -> bytes:
+    return b"\x01" + effect_id.to_bytes(2, "big") + bytes((speed, count))
+
+
+def test_light_rgbic_effect_read_back() -> None:
+    # id 53 is Romance (1 colour) and Meditation (2 colours): the colours decide
+    dev = _light(RgbicwwStripLight, [_effect_params(53, 200, 2),
+                                     bytes.fromhex("01 00 1e90ff 9370db")],
+                 {"color_mode": 7})
+    assert run(dev.read_effect()) == "meditation"
+    assert sent(dev) == ["570f4a0d02", "570f4a0d010002"]
+    assert dev.get_effect() == "meditation" and dev.data["effect_speed"] == 200
+    # 6 colours: read in pages of 5
+    dev = _light(PermanentOutdoorLight, [
+        _effect_params(22, 250, 6),
+        bytes.fromhex("01 00 ff0000 ff7f00 ffff00 00ff00 0000ff"),
+        bytes.fromhex("01 05 9400d3")], {"color_mode": 7})
+    assert run(dev.read_effect()) == "rainbow"
+    assert sent(dev) == ["570f4a0d02", "570f4a0d010005", "570f4a0d010501"]
+    # a custom effect (known animation, other colours): no effect, replacing the old one
+    dev = _light(RgbicNeonRopeLight, [_effect_params(53, 100, 1), bytes.fromhex("01 00 123456")],
+                 {"color_mode": 7, "effect": "romance"})
+    assert run(dev.read_effect()) is None and dev.get_effect() is None
+    # not in effect mode: no effect, whatever was stored
+    dev = _light(RgbicwwLightBars, data={"color_mode": 2, "effect": "romance"})
+    assert dev.get_effect() is None
+
+
+def test_light_scene_read_back() -> None:
+    basic = bytes.fromhex("01 01 03 ff 32 3c 50 00 2a")  # scene, rate 60, sensitivity 80
+    # Strip Light 3: 4 colours a page
+    dev = _light(StripLight3, [basic,
+                               bytes.fromhex("01 00 09 00 03 ff9000 ed8c04 dd5800 ff2e00"),
+                               bytes.fromhex("01 00 09 04 03 8e0b00 4f0500 3f0010 270056"),
+                               bytes.fromhex("01 00 09 08 03 140033")], {"color_mode": 3})
+    assert run(dev.read_effect()) == "sunset"
+    assert sent(dev) == ["570f4a0700", "570f4a070100", "570f4a070104", "570f4a070108"]
+    assert dev.data["scene_speed"] == 60 and dev.data["music_sensitivity"] == 80
+    # legacy strip: 5 a page; the rate is a setting, so a changed one still matches
+    dev = _light(LightStrip, [basic,
+                              bytes.fromhex("01 00 05 00 04 ff5481 ff00e1 9d70ff ff0515 ff7feb")],
+                 {"color_mode": 3})
+    assert run(dev.read_effect()) == "fade" and dev.get_effect() == "fade"
+    # unknown scene
+    dev = _light(FloorLamp, [basic, bytes.fromhex("01 00 01 00 03 010203")],
+                 {"color_mode": 3, "effect": "fade"})
+    assert run(dev.read_effect()) is None and dev.get_effect() is None
+
+
+def test_light_refresh_reads_the_effect_only_in_effect_mode() -> None:
+    colour = STATUS[:10] + b"\x02"
+    dev = _light(StripLight3, [colour])
+    run(dev.refresh())
+    assert sent(dev) == ["570f4a01"]
+    scene = STATUS[:10] + b"\x03"
+    dev = _light(StripLight3, [scene, b"\x01" + bytes(8), bytes.fromhex("01 00 03 00 05 ff6a00 9e00ed 00ea0f")])
+    run(dev.refresh())
+    assert sent(dev) == ["570f4a01", "570f4a0700", "570f4a070100"] and dev.get_effect() == "halloween"
+    dev = _light(RgbicwwFloorLamp, [STATUS[:10] + b"\x07", _effect_params(10, 100, 1),
+                                    bytes.fromhex("01 00 ff8c00")])
+    run(dev.refresh())
+    assert dev.get_effect() == "starlight"
+    candle = _light(CandleWarmerLamp, [bytes.fromhex("01 80 1e")])
+    run(candle.refresh())
+    assert sent(candle) == ["570f4a01"]
+
+
+def test_light_segment_mode_is_colour() -> None:
+    # mode 1 (segment colours): the app shows the colour tab (?)
+    for cls in (StripLight3, RgbicwwStripLight, LightStrip):
+        assert _light(cls, data={"color_mode": 1}).color_mode is ColorMode.RGB
+
+
+# --- Candle Warmer Lamp (docs/candle-warmer-lamp.md; app 10.12, no device tested) ------
+
+
+def test_candle_frames() -> None:
+    # on / off: the 570F49 form we always sent; the app sends 570101 / 570102 (?)
+    dev = _light(CandleWarmerLamp, [b"\x01", bytes.fromhex("01 80 1e")] * 2)
+    run(dev.turn_on())
+    run(dev.turn_off())
+    assert sent(dev) == ["570f490101", "570f4a01", "570f490102", "570f4a01"]
+    # brightness: the reply is the 3-byte status, no read afterwards
+    dev = _light(CandleWarmerLamp, [bytes.fromhex("01 80 4b")])
+    assert run(dev.set_brightness(75))
+    assert sent(dev) == ["570f4901144b"] and dev.data == {"isOn": True, "brightness": 75}
+    # no colour, no colour temperature, no effects
+    for method, args in (("set_rgb", (50, 1, 2, 3)), ("set_color_temp", (50, 3000))):
+        with pytest.raises(OperationError):
+            run(getattr(_light(CandleWarmerLamp), method)(*args))
+    assert _light(CandleWarmerLamp).effect_keys() == []
+
+
+def test_candle_firmware_read() -> None:
+    # 57000300 as the app (WoFloorLampFirmwareInfoCase); the other lights keep 570003
+    dev = _light(CandleWarmerLamp, [bytes.fromhex("01 00 0b")])
+    assert run(dev.read_firmware()) == 1.1
+    assert sent(dev) == ["57000300"]
+    dev = _light(CandleWarmerLamp, [bytes.fromhex("01 00 0b"), bytes.fromhex("01 80 1e")])
+    assert run(dev.get_basic_info()) == {"isOn": True, "brightness": 30, "firmware": 1.1}
+    assert sent(dev) == ["57000300", "570f4a01"]
+    for cls in (LightStrip, StripLight3, FloorLamp, NeonLamp, *RGBIC_LIGHTS):
+        assert cls.firmware_command == "570003" and cls.basic_info_commands[0] == "570003"
+
+
+def test_candle_short_status() -> None:
+    # 3 bytes are enough ([1] bit 7 on, [2] brightness); the rest is ignored
+    for reply, data in (("01 80 1e", {"isOn": True, "brightness": 30}),
+                        ("06 64", None),  # too short
+                        ("80 00 64 ff ff", {"isOn": False, "brightness": 100})):
+        dev = _light(CandleWarmerLamp, [bytes.fromhex(reply)])
+        assert run(dev.read_status()) == data
+
+
+@pytest.mark.parametrize(("status", "ok"), [
+    (0x01, True), (0x06, True), (0x0C, True), (0x80, True), (0xFE, True),
+    (0x00, False), (0x05, False), (0x07, False), (0x7F, False), (0xFF, False)])
+def test_candle_reply_acceptance(status: int, ok: bool) -> None:
+    dev = _light(CandleWarmerLamp, [bytes((status, 0x80, 0x1E))])
+    assert run(dev.read_status()) == ({"isOn": True, "brightness": 30} if ok else None)
+
+
+def test_candle_power_loss() -> None:
+    dev = _light(CandleWarmerLamp, [bytes.fromhex("01 00 0a"), bytes.fromhex("01 02"),
+                                    TIMER_REPLY, b"\x01", b"\x01", b"\x01"])
+    run(dev.read_settings())
+    assert dev.data["power_on_state"] == "off"
+    for state in ("last_state", "on", "off"):
+        run(dev.set_power_on_state(state))
+    assert sent(dev)[3:] == ["570f490200", "570f490201", "570f490202"]
+    dev = _light(CandleWarmerLamp, [b"\x05"])
+    with pytest.raises(OperationError):
+        run(dev.set_power_on_state("on"))
+
+
+def test_candle_advertisement_timer_flag() -> None:
+    adv = _strip_adv("011122b8", "09" "1e" "00")
+    assert adv.model is Model.CANDLE_WARMER_LAMP
+    assert adv.data == {"sequence_number": 9, "isOn": False, "brightness": 30,
+                        "timer_running": False}
+    assert _strip_adv("001122b8", "09" "e4" "80").data["timer_running"] is True
+
+
+def test_candle_key_check_reads_the_status() -> None:
+    # the Candle confirms a key with 570F4A01 and its own acceptance, not 5702
+    dev = make(CandleWarmerLamp, [bytes.fromhex("06 80 1e")])
+    run(dev.verify_key())
+    assert sent(dev) == ["570f4a01"]
+    dev = make(CandleWarmerLamp, [b"\x05"])
+    with pytest.raises(OperationError):
+        run(dev.verify_key())
+    # the strips are unchanged: 5702
+    dev = make(StripLight3, [bytes.fromhex("01 64 0a")])
+    run(dev.verify_key())
+    assert sent(dev) == ["5702"]
+
+
+# ============================================================================
+# Ceiling Light / Pro (docs/ceiling-lights.md sections 1-2; app 10.12, no device tested)
+# ============================================================================
+
+CEILINGS = (CeilingLight, CeilingLightPro)
+
+
+def _ceiling(cls, replies=(), data: dict[str, Any] | None = None):
+    device = make(cls, replies, data, encrypted=False)
+    del device.update  # the class's update again
+    return device
+
+
+def _ceiling_mfr(byte10: int, brightness: int = 0x32, kelvin: int = 3000) -> bytes:
+    return bytes.fromhex("aabbccddeeff") + bytes([7, brightness]) + kelvin.to_bytes(2, "big") \
+        + bytes([byte10])
+
+
+def test_ceiling_advertisement() -> None:
+    # [7] brightness (full byte), [8..9] K, [10] bit 7 on, bit 6 night
+    assert parse_ceiling(None, _ceiling_mfr(0x80)) == {
+        "sequence_number": 7, "isOn": True, "brightness": 50, "color_mode": 0, "cw": 3000}
+    night = parse_ceiling(None, _ceiling_mfr(0xC1, 0x14, 2700))
+    assert night["color_mode"] == 1 and night["isOn"] and night["cw"] == 2700
+    assert parse_ceiling(None, _ceiling_mfr(0x40))["isOn"] is False
+    assert parse_ceiling(None, _ceiling_mfr(0x80, 0xE4))["brightness"] == 0xE4  # no mask
+    assert "cw" not in parse_ceiling(None, _ceiling_mfr(0x80, kelvin=0xFFFF))
+    assert parse_ceiling(None, _ceiling_mfr(0x80)[:10]) == {}
+
+
+def test_ceiling_state_from_the_advertisement_only() -> None:
+    for cls in CEILINGS:
+        dev = _ceiling(cls)
+        dev.merge(parse_ceiling(None, _ceiling_mfr(0xC0, 0x14, 2700)))
+        assert dev.is_night_light_on() is True and dev.color_temp == 2700
+        assert dev.color_mode is ColorMode.COLOR_TEMP
+        dev.merge(parse_ceiling(None, _ceiling_mfr(0x80, 0x46, 4500)))
+        assert dev.is_night_light_on() is False and dev.color_temp == 4500
+        dev.merge({"isOn": False})
+        assert dev.is_night_light_on() is False
+        assert sent(dev) == []
+        assert cls.refresh_on_sequence is False  # nothing to read on a new sequence
+        assert _ceiling(cls).is_night_light_on() is None
+
+
+def test_ceiling_unknown_modes() -> None:
+    assert CeilingLightColorMode(4) is CeilingLightColorMode.UNKNOWN
+    assert not hasattr(CeilingLightColorMode, "MUSIC")
+    for mode in range(16):
+        assert _ceiling(CeilingLight, data={"color_mode": mode}).color_mode in ColorMode
+
+
+@pytest.mark.parametrize("status, ok", [
+    (0x01, True), (0x06, True), (0x0C, True), (0x80, True), (0xFE, True),
+    (0x00, False), (0x02, False), (0x05, False), (0x0E, False), (0x7F, False), (0xFF, False),
+])
+def test_ceiling_reply_acceptance(status: int, ok: bool) -> None:
+    for cls in CEILINGS:
+        assert _ceiling(cls)._accepted(bytes([status])) is ok
+
+
+def test_ceiling_frames() -> None:
+    day = {"isOn": True, "color_mode": 0, "brightness": 40, "cw": 3500}
+    for cls in CEILINGS:
+        # on / off as the app's switch action: keep type, brightness and K
+        for method, frame in (("turn_on", "570f540101ff01ffffff"),
+                              ("turn_off", "570f540102ff01ffffff")):
+            dev = _ceiling(cls, [b"\x01"])
+            assert run(getattr(dev, method)())
+            assert sent(dev) == [frame]  # no read afterwards
+        # brightness: daylight (00), keeping the last colour temperature
+        dev = _ceiling(cls, [b"\x01"], day)
+        assert run(dev.set_brightness(55))
+        assert sent(dev) == ["570f5401010001370dac"]
+        assert dev.data["brightness"] == 55 and dev.data["color_mode"] == 0
+        # brightness + colour temperature: daylight
+        dev = _ceiling(cls, [b"\x06"], day)
+        assert run(dev.set_color_temp(60, 3000))
+        assert sent(dev) == ["570f54010100013c0bb8"] and dev.color_temp == 3000
+        # night light: always brightness 20 (0x14), the daylight K
+        dev = _ceiling(cls, [b"\x01"], day)
+        assert run(dev.set_night_light(True))
+        assert sent(dev) == ["570f5401010101140dac"] and dev.is_night_light_on()
+        # leaving it: the last daylight brightness and K, not 100 %
+        dev.merge({"brightness": 1})  # what the night advertisement may say
+        dev._exchange.side_effect = [b"\x01"]
+        assert run(dev.set_night_light(False))
+        assert sent(dev)[-1] == "570f5401010001280dac" and dev.is_night_light_on() is False
+        # brightness changes in night mode leave it (type 00) (?)
+        dev = _ceiling(cls, [b"\x01"] * 2, day)
+        run(dev.set_night_light(True))
+        run(dev.set_brightness(30))
+        assert sent(dev)[-1] == "570f54010100011e0dac"
+        # nothing known: 100 % and the default K
+        dev = _ceiling(cls, [b"\x01"], {"color_mode": 1})
+        run(dev.set_night_light(False))
+        assert sent(dev) == ["570f5401010001640fa1"]
+
+
+def test_ceiling_rejected_reply_reads_the_status() -> None:
+    status = bytes.fromhex("01 c0 14 0a8c")  # on, night, 20 %, 2700 K
+    dev = _ceiling(CeilingLight, [b"\x05", status], {"isOn": False, "color_mode": 0})
+    assert run(dev.set_brightness(50)) is False
+    assert sent(dev) == ["570f540101000132" + "0fa1", "570f5581"]
+    assert dev.data["isOn"] and dev.is_night_light_on() and dev.color_temp == 2700
+
+
+def test_ceiling_status_and_settings_reads() -> None:
+    dev = _ceiling(CeilingLightPro, [bytes.fromhex("01 80 46 1194")])
+    run(dev.update())
+    assert sent(dev) == ["570f5581"]  # the status only, never the firmware
+    assert dev.data == {"isOn": True, "color_mode": 0, "brightness": 70, "cw": 4500}
+    now = 1_800_000_000
+    timer = bytes.fromhex("01 01") + (now + 600).to_bytes(4, "big") + b"\x02"
+    dev = _ceiling(CeilingLight, [bytes.fromhex("01 64 1f"), bytes.fromhex("01 01"), timer,
+                                  bytes.fromhex("01 02")])
+    with patch("time.time", return_value=now):
+        run(dev.read_settings())
+    assert sent(dev) == ["5702", "570f550301", "570f550204", "570f550302"]
+    assert {k: dev.data[k] for k in ("firmware", "sound", "off_timer", "timer_turn_on",
+                                     "power_on_state")} == {
+        "firmware": 3.1, "sound": True, "off_timer": 10, "timer_turn_on": False,
+        "power_on_state": "off"}
+    # a read the light does not answer: no value, so no entity
+    dev = _ceiling(CeilingLightPro, [bytes.fromhex("01 64 1f"), b"\x05", b"\x05", b"\x05"])
+    run(dev.read_settings())
+    assert "sound" not in dev.data and "power_on_state" not in dev.data
+    # a past end time, or one beyond the app's range, is no timer
+    for end in (now - 60, now + 30 * 3600, 0):
+        reply = bytes.fromhex("01 01") + end.to_bytes(4, "big") + b"\x01"
+        with patch("time.time", return_value=now):
+            assert CeilingLight._parse_timer(reply)["off_timer"] == 0
+
+
+SCENES = [("full_light", 100, 6200), ("midnight", 1, 2700), ("sleeping", 20, 2700),
+          ("reading", 100, 6200), ("leisure", 50, 2700), ("dining", 70, 3000)]
+
+
+def test_ceiling_scenes() -> None:
+    for cls in CEILINGS:
+        assert _ceiling(cls).effect_keys() == [key for key, _, _ in SCENES]  # the app's order
+        for key, brightness, kelvin in SCENES:
+            dev = _ceiling(cls, [b"\x01"], {"isOn": True, "color_mode": 1, "brightness": 20})
+            assert run(dev.set_effect(key, 33))  # the scene's brightness wins
+            assert sent(dev) == [f"570f5401010001{brightness:02x}{kelvin:04x}"]
+            # exact match only; Reading has Full light's values, the first one wins
+            assert dev.get_effect() == ("full_light" if key == "reading" else key)
+        with pytest.raises(OperationError):
+            run(_ceiling(cls).set_effect("christmas"))
+    # no scene when the values differ, in night mode or when off
+    for data in ({"isOn": True, "color_mode": 0, "brightness": 51, "cw": 2700},
+                 {"isOn": True, "color_mode": 1, "brightness": 50, "cw": 2700},
+                 {"isOn": False, "color_mode": 0, "brightness": 50, "cw": 2700}):
+        assert _ceiling(CeilingLight, data=data).get_effect() is None
+    assert _ceiling(CeilingLight, data={"isOn": True, "color_mode": 0, "brightness": 50,
+                                        "cw": 2700}).get_effect() == "leisure"
+
+
+def test_ceiling_settings_writes() -> None:
+    dev = _ceiling(CeilingLight, [b"\x01"] * 2)
+    run(dev.set_key_sound(True))
+    run(dev.set_key_sound(False))
+    assert sent(dev) == ["570f54030101", "570f54030102"] and dev.data["sound"] is False
+    dev = _ceiling(CeilingLightPro, [b"\x01"])
+    run(dev.set_power_on_state("last_state"))
+    assert sent(dev) == ["570f54030200"]
+    with pytest.raises(ValueError):
+        run(dev.set_power_on_state("maybe"))
+    dev = _ceiling(CeilingLight, [b"\x05"])
+    with pytest.raises(OperationError):
+        run(dev.set_key_sound(True))
+    assert "sound" not in dev.data
+
+
+def test_ceiling_timer_sets_the_clock_first() -> None:
+    now = 1_800_000_000
+    offset = round(time.localtime(now).tm_gmtoff / 3600) + 12
+    dev = _ceiling(CeilingLight, [b"\x01"] * 4)
+    with patch("time.time", return_value=now):
+        run(dev.set_off_timer(30))
+        run(dev.set_off_timer(0))
+    assert sent(dev) == [
+        f"57000503{offset:02x}{now:016x}", f"570f54020401{now + 1800:08x}02",
+        f"57000503{offset:02x}{now:016x}", "570f5402040100000000" + "02",
+    ]
+    assert dev.data["off_timer"] == 0
+    with pytest.raises(ValueError):
+        run(dev.set_off_timer(24 * 60))
+
+
+# ============================================================================
+# RGBICWW Ceiling Light (docs/ceiling-lights.md sections 1, 3; app 10.12 JS codec)
+# ============================================================================
+
+
+def _cl2(replies=(), data: dict[str, Any] | None = None) -> RgbicwwCeilingLight:
+    return _light(RgbicwwCeilingLight, replies, data)
+
+
+def test_rgbicww_ceiling_advertisement() -> None:
+    # [7] ring on + brightness, [8] timer bit 7 + ring mode, [10..11] white K,
+    # [13] white on + brightness
+    mfr = bytes.fromhex("aabbccddeeff" "09" "b2" "87" "00" "0fa0" "00" "c6")
+    assert parse_rgbicww_ceiling(None, mfr) == {
+        "sequence_number": 9, "isOn": True, "brightness": 0x32, "color_mode": 7,
+        "timer_running": True, "cw": 4000, "main_isOn": True, "main_brightness": 0x46}
+    off = parse_rgbicww_ceiling(None, bytes.fromhex("aabbccddeeff" "01" "1e" "02" "00" "0a8c"
+                                                    "00" "14"))
+    assert (off["isOn"], off["main_isOn"], off["main_brightness"], off["cw"]) == (
+        False, False, 20, 2700)
+    # short: the ring only; an impossible K is dropped
+    short = parse_rgbicww_ceiling(None, bytes.fromhex("aabbccddeeff" "01" "9e" "02" "00" "ffff"))
+    assert "main_isOn" not in short and "cw" not in short and short["isOn"]
+    assert RgbicwwCeilingLight.model is Model.RGBICWW_CEILING_LIGHT
+    assert CLOUD_MODELS["W1162000"] is Model.RGBICWW_CEILING_LIGHT
+
+
+# 570F4A01: [1] bit 7 ring on, [2] ring bri, [3..5] RGB, [6] white on + bri, [7..8] K, [10] mode
+CL2_STATUS = bytes.fromhex("01" "80" "50" "ff8000" "c6" "0fa0" "00" "02")
+
+
+def test_rgbicww_ceiling_status() -> None:
+    dev = _cl2([CL2_STATUS])
+    run(dev.update())
+    assert sent(dev) == ["570f4a01"]
+    assert {k: dev.data[k] for k in (
+        "isOn", "brightness", "main_isOn", "main_brightness", "cw", "color_mode")} == {
+        "isOn": True, "brightness": 80, "main_isOn": True, "main_brightness": 70, "cw": 4000,
+        "color_mode": 2}
+    assert dev.rgb == (255, 128, 0) and dev.color_mode is ColorMode.RGB
+    assert dev.color_temp is None and dev.main_color_temp == 4000
+
+
+def test_rgbicww_ceiling_frames() -> None:
+    cases = [
+        # separate on / off: flag 1 << 7 | ring << 2 | white (0 keep, 1 on, 2 off)
+        ("set_parts", (True, None), "570f49010181", {"main_isOn": True}),
+        ("set_parts", (False, None), "570f49010182", {"main_isOn": False}),
+        ("set_parts", (None, True), "570f49010184", {"isOn": True}),
+        ("set_parts", (None, False), "570f49010188", {"isOn": False}),
+        ("set_parts", (True, False), "570f49010189", {"main_isOn": True, "isOn": False}),
+        ("turn_on", (), "570f49010184", {"isOn": True}),
+        ("turn_off", (), "570f49010188", {"isOn": False}),
+        # white
+        ("set_main_brightness", (40,), "570f49010928", {"main_brightness": 40}),
+        ("set_main_color_temp", (3000,), "570f4901100bb8", {"cw": 3000}),
+        ("set_main", (60, 5000), "570f4901113c1388", {"main_brightness": 60, "cw": 5000}),
+        # ring
+        ("set_brightness", (30,), "570f4901141e", {"brightness": 30}),
+        ("set_rgb", (50, 255, 0, 16), "570f49011232ff001000ff", {"brightness": 50, "r": 255}),
+    ]
+    for method, args, frame, expect in cases:
+        for status in (0x01, 0x06, 0x0C, 0x0E, 0x80):
+            dev = _cl2([bytes([status])])
+            assert run(getattr(dev, method)(*args)), (method, status)
+            assert sent(dev) == [frame], method  # no read afterwards
+            assert {k: dev.data[k] for k in expect} == expect, method
+    # not accepted: the status is read instead of assuming
+    dev = _cl2([b"\x05", CL2_STATUS])
+    assert run(dev.set_main(60, 5000)) is False
+    assert sent(dev) == ["570f4901113c1388", "570f4a01"] and dev.data["cw"] == 4000
+    # whole light: 5701, then the status (which parts come on is the light's choice)
+    dev = _cl2([b"\x01", CL2_STATUS])
+    run(dev.set_power(True))
+    assert sent(dev) == ["570101", "570f4a01"]
+    with pytest.raises(OperationError):
+        run(_cl2().set_color_temp(50, 3000))
+    with pytest.raises(ValueError):
+        run(_cl2().set_main(50, 2000))
+
+
+@pytest.mark.parametrize("status, ok", [
+    (0x01, True), (0x06, True), (0x0C, True), (0x0E, True), (0x80, True), (0xFE, True),
+    (0x00, False), (0x02, False), (0x05, False), (0x0D, False), (0x7F, False), (0xFF, False),
+])
+def test_rgbicww_ceiling_reply_acceptance(status: int, ok: bool) -> None:
+    assert _cl2()._accepted(bytes([status])) is ok
+
+
+def test_rgbicww_ceiling_effects_and_settings() -> None:
+    dev = _cl2()
+    assert dev.effect_keys() == [p.key for p in RGBIC_EFFECTS]  # the strips' list and keys
+    dev = _cl2([b"\x01"] * 3 + [CL2_STATUS[:10] + b"\x07"], {"brightness": 40})
+    assert run(dev.set_effect("romance"))
+    assert sent(dev) == ["570f490d01350100ff10ee", "570f490d0364", "570f4a01"]
+    # settings: firmware, power-loss, effect speed (no music, no timer)
+    dev = _cl2([bytes.fromhex("01 00 0b"), bytes.fromhex("01 01"),
+                bytes.fromhex("01 0035 80 01")])
+    run(dev.read_settings())
+    assert sent(dev) == ["570003", "570f4a02", "570f4a0d02"]
+    assert (dev.data["firmware"], dev.data["power_on_state"], dev.data["effect_speed"]) == (
+        1.1, "on", 128)
+    dev = _cl2([b"\x01"] * 2)
+    run(dev.set_power_on_state("off"))
+    run(dev.set_effect_speed(200))
+    assert sent(dev) == ["570f490202", "570f490d03c8"]
+
+
+
+# ============================================================================
+# Color Bulb (docs/color-bulb.md; app 10.12, no device tested)
+# ============================================================================
+
+
+def _bulb(replies=(), data: dict[str, Any] | None = None) -> ColorBulb:
+    device = make(ColorBulb, replies, data, encrypted=False)
+    del device.update  # the class's update again
+    return device
+
+
+def _bulb_mfr(byte7: int, byte8: int, *rest: int) -> bytes:
+    return MAC + bytes([0x2A, byte7, byte8, *rest])
+
+
+def test_bulb_advertisement() -> None:
+    # 9 bytes are enough: [7] bit 7 on + brightness, [8] bit 7 timer + mode
+    assert parse_bulb(None, _bulb_mfr(0xB2, 0x01)) == {
+        "sequence_number": 0x2A, "isOn": True, "brightness": 50, "color_mode": 1,
+        "timer_running": False}
+    assert parse_bulb(None, _bulb_mfr(0xB2, 0x01)[:8]) == {}
+    # 10 bytes, mode 3: brightness from [9] & 0x7F (bit 7 is Wi-Fi)
+    dyn = parse_bulb(None, _bulb_mfr(0xB2, 0x83, 0x80 | 20))
+    assert dyn["brightness"] == 20 and dyn["color_mode"] == 3 and dyn["timer_running"]
+    # [9] is not the brightness in other modes
+    assert parse_bulb(None, _bulb_mfr(0xB2, 0x02, 0x80 | 20))["brightness"] == 50
+    # mode 4: preset index from [10] >> 2; absent with 10 bytes
+    loop = parse_bulb(None, _bulb_mfr(0x80 | 60, 0x04, 0x80, 5 << 2 | 0x03))
+    assert loop["color_mode"] == 4 and loop["preset_index"] == 5
+    assert "preset_index" not in parse_bulb(None, _bulb_mfr(0xB2, 0x04, 0x00))
+    # mode 6 (music) and the mode bits only
+    assert parse_bulb(None, _bulb_mfr(0x32, 0xFE))["color_mode"] == 6
+
+
+def test_bulb_modes_never_fail() -> None:
+    assert BulbColorMode(4) is BulbColorMode.LOOP
+    assert BulbColorMode(7) is BulbColorMode.UNKNOWN
+    expected = {1: ColorMode.COLOR_TEMP, 2: ColorMode.RGB, 3: ColorMode.EFFECT,
+                4: ColorMode.EFFECT, 5: ColorMode.EFFECT, 6: ColorMode.EFFECT}
+    for mode in range(256):
+        dev = _bulb(data={"color_mode": mode})
+        assert dev.color_mode is expected.get(mode, ColorMode.OFF), mode
+
+
+# 570F4801: [1] on, [2] brightness, [3..5] RGB, [6..7] K, [8] mode, [9] preset index
+BULB_STATUS = bytes.fromhex("01 80 32 ff8000 0bb8 03 02")
+
+
+def test_bulb_status() -> None:
+    dev = _bulb([BULB_STATUS])
+    run(dev.update())
+    assert sent(dev) == ["570f4801"]  # the status only, never the firmware
+    assert dev.data == {"isOn": True, "brightness": 50, "r": 255, "g": 128, "b": 0,
+                        "cw": 3000, "color_mode": 3, "preset_index": 2}
+    assert dev.rgb == (255, 128, 0) and dev.color_temp == 3000
+    # [8] == FF: [10] when present ...
+    dev = _bulb([BULB_STATUS[:8] + bytes([0xFF, 0x01, 0x04])])
+    run(dev.update())
+    assert dev.data["color_mode"] == 4 and dev.data["preset_index"] == 0xFF  # mode > 3
+    # ... else white when K > 0, colour otherwise
+    dev = _bulb([BULB_STATUS[:8] + bytes([0xFF, 0x00])])
+    run(dev.update())
+    assert dev.data["color_mode"] == 1 and dev.data["preset_index"] == 0
+    dev = _bulb([BULB_STATUS[:6] + bytes([0, 0, 0xFF, 0xFF])])
+    run(dev.update())
+    assert dev.data["color_mode"] == 2 and dev.data["preset_index"] == 0xFF
+    # shorter than 10 bytes, or not accepted: nothing
+    for reply in (BULB_STATUS[:9], b"\x05" + BULB_STATUS[1:]):
+        dev = _bulb([reply])
+        run(dev.update())
+        assert dev.data == {}
+
+
+@pytest.mark.parametrize("status, ok", [
+    (0x01, True), (0x06, True), (0x0C, True), (0x80, True), (0x81, True), (0xFE, True),
+    (0x00, False), (0x02, False), (0x05, False), (0x07, False), (0x7F, False), (0xFF, False),
+])
+def test_bulb_reply_acceptance(status: int, ok: bool) -> None:
+    assert _bulb()._accepted(bytes([status])) is ok
+
+
+def test_bulb_reads_nothing_after_a_command() -> None:
+    for method, args, frame, state in (
+        ("turn_on", (), "570f470101", {"isOn": True}),
+        ("turn_off", (), "570f470102", {"isOn": False}),
+        ("set_brightness", (55,), "570f47011437", {"brightness": 55}),
+        ("set_color_temp", (60, 3000), "570f4701133c0bb8",
+         {"brightness": 60, "cw": 3000, "color_mode": 1}),
+        ("set_rgb", (70, 1, 2, 3), "570f47011246010203",
+         {"brightness": 70, "r": 1, "g": 2, "b": 3, "color_mode": 2}),
+    ):
+        dev = _bulb([b"\x06"])  # 06 is a success too
+        assert run(getattr(dev, method)(*args))
+        assert sent(dev) == [frame], method
+        assert state.items() <= dev.data.items(), method
+    assert dev.rgb == (1, 2, 3) and dev.color_mode is ColorMode.RGB
+    # a reply that is not accepted: read the status to learn what happened
+    dev = _bulb([b"\x05", BULB_STATUS])
+    assert run(dev.set_brightness(20)) is False
+    assert sent(dev) == ["570f47011414", "570f4801"] and dev.data["brightness"] == 50
+
+
+def test_bulb_sequence_after_own_command_reads_nothing() -> None:
+    dev = _bulb([b"\x01", BULB_STATUS, BULB_STATUS])
+    run(dev.turn_on())
+    run(dev.refresh())  # the advertisement that echoes our command
+    assert sent(dev) == ["570f470101"]
+    dev._own_change -= 60  # later: a change made elsewhere
+    run(dev.refresh())
+    assert sent(dev) == ["570f470101", "570f4801"]
+
+
+# docs section 3: counts [5] dynamic (incl. the rainbow), header per preset, loop list
+PRESET_COUNTS = bytes.fromhex("01 00 00 02 03 05")
+
+
+def _header(index: int, speed: int, *modes: int) -> bytes:
+    return bytes([1, 0, index, speed, len(modes), *(m + 1 for m in modes)])
+
+
+def test_bulb_preset_header() -> None:
+    preset = parse_preset_header(_header(3, 80, 0, 1, 2, 3, 4))
+    assert preset == DynamicPreset(3, 80, ("fade_in", "fade_out", "display", "breath", "flash"))
+    assert preset.key == "preset_3"
+    assert parse_preset_header(b"\x01\x00\x03\x50") is None  # too short
+    # a mode byte 0 (or past the list) is taken as fade in, like the app's max(0, b - 1)
+    assert parse_preset_header(bytes([1, 0, 1, 50, 2, 0, 9])).modes == ("fade_in", "fade_in")
+
+
+def test_bulb_effect_list_from_the_presets() -> None:
+    dev = _bulb([PRESET_COUNTS, _header(1, 50, 3), _header(2, 20, 4),
+                 _header(3, 80, 0, 3), _header(4, 10, 2), bytes.fromhex("01 02 01 03")])
+    # before the first read: the three effects of the old fixed list
+    assert dev.get_effect_list == ["colorful", "flickering", "breathing"]
+    run(dev.read_presets())
+    assert sent(dev) == ["570f480400", "570f4804030101", "570f4804030102",
+                         "570f4804030103", "570f4804030104", "570f480404"]
+    assert dev.get_effect_list == ["colorful", "flickering", "breathing", "preset_3",
+                                   "preset_4", "loop"]
+    assert dev.preset_modes() == {
+        "colorful": ["fade_in"], "flickering": ["breath"], "breathing": ["flash"],
+        "preset_3": ["fade_in", "breath"], "preset_4": ["display"]}
+    assert dev.data["loop_count"] == 2 and dev.data["preset_count"] == 5
+    # no user preset, no loop: only the rainbow
+    dev = _bulb([bytes.fromhex("01 00 00 00 00 01"), bytes.fromhex("01 00")])
+    run(dev.read_presets())
+    assert dev.get_effect_list == ["colorful"]
+    # a failed read keeps the last list
+    dev = _bulb([b"\x05"])
+    run(dev.read_presets())
+    assert dev.presets is None and dev.get_effect_list == ["colorful", "flickering", "breathing"]
+
+
+def test_bulb_effect_frames() -> None:
+    for effect, frame, mode, index in (
+        ("colorful", "570f4701010300", 3, 0), ("flickering", "570f4701010301", 3, 1),
+        ("breathing", "570f4701010302", 3, 2), ("preset_3", "570f4701010303", 3, 3),
+        ("preset_1", "570f4701010301", 3, 1),  # alias of flickering
+        ("Colorful", "570f4701010300", 3, 0), ("loop", "570f47010104", 4, None),
+    ):
+        dev = _bulb([b"\x01"], {"color_mode": 1, "isOn": False})
+        assert run(dev.set_effect(effect, 30)), effect  # the brightness is not sent
+        assert sent(dev) == [frame], effect
+        assert dev.data["color_mode"] == mode and dev.data["isOn"]
+        assert dev.get_effect() == ("loop" if index is None else
+                                    ("colorful", "flickering", "breathing", "preset_3")[index])
+    # a preset the bulb does not have, once the list is known
+    dev = _bulb([], {"color_mode": 1})
+    dev._state["presets"] = [RAINBOW]
+    for effect in ("breathing", "preset_9", "nope"):
+        with pytest.raises(OperationError):
+            run(dev.set_effect(effect))
+    assert sent(dev) == []
+
+
+def test_bulb_effect_from_the_device() -> None:
+    cases = [({"color_mode": 3, "preset_index": 0}, "colorful"),
+             ({"color_mode": 3, "preset_index": 2}, "breathing"),
+             ({"color_mode": 3, "preset_index": 7}, "preset_7"),
+             ({"color_mode": 3, "preset_index": 0xFF}, None),
+             ({"color_mode": 3}, None),
+             ({"color_mode": 4, "preset_index": 1}, "loop"),
+             ({"color_mode": 5, "preset_index": 1}, None),  # no preset selected (?)
+             ({"color_mode": 6}, "music"),
+             ({"color_mode": 1, "preset_index": 1}, None),  # a white preset index
+             ({"color_mode": 2, "preset_index": 1}, None)]
+    for data, effect in cases:
+        assert _bulb(data=data).get_effect() == effect, data
+    # the status read gives the index; a colour command clears it
+    dev = _bulb([BULB_STATUS, b"\x01"])
+    run(dev.update())
+    assert dev.get_effect() == "breathing"
+    run(dev.set_rgb(50, 1, 2, 3))
+    assert dev.get_effect() is None
+
+
+# 570F480601: minutes / Wh for the day, 7 days, month (2 B BE each)
+USAGE_REPLY = bytes.fromhex("01 003c 0005 01a4 0023 0708 0096")
+BULB_TIMER = bytes.fromhex("01 0000000000") + (1_800_000_600).to_bytes(4, "big") \
+    + bytes.fromhex("00 01 012c")
+
+
+def test_bulb_settings_read() -> None:
+    dev = _bulb([bytes.fromhex("01 64 1f"), bytes.fromhex("01 02"), BULB_TIMER,
+                 bytes.fromhex("01 00 00 00 00 02"), _header(1, 50, 3), bytes.fromhex("01 00"),
+                 b"\x01", USAGE_REPLY])
+    with patch("time.time", return_value=1_800_000_000), \
+            patch("time.localtime", return_value=time.struct_time((2027, 1, 1, 0, 0, 0, 0, 1, 0,
+                                                                     "CET", 3600))):
+        run(dev.read_settings())
+    assert sent(dev) == ["570003", "570f4802", "570f4805", "570f480400", "570f4804030101",
+                         "570f480404", "570005020d", "570f480601"]
+    assert {k: dev.data[k] for k in ("firmware", "power_on_state", "off_timer",
+                                     "timer_fade")} == {
+        "firmware": 3.1, "power_on_state": "off", "off_timer": 10, "timer_fade": "300"}
+    assert dev.get_effect_list == ["colorful", "flickering"]
+    assert {k: dev.data[k] for k in USAGE_KEYS} == {
+        "usage_day_time": 60, "usage_day_energy": 5, "usage_week_time": 420,
+        "usage_week_energy": 35, "usage_month_time": 1800, "usage_month_energy": 150}
+
+
+def test_bulb_settings_read_skips_what_is_not_answered() -> None:
+    dev = _bulb([b"\x05"] * 4 + [b"\x05", b"\x01", USAGE_REPLY[:12]])
+    run(dev.read_settings())
+    assert not {"firmware", "power_on_state", "off_timer", "loop_count",
+                *USAGE_KEYS} & set(dev.data)
+    # a refused time zone does not stop the usage read
+    dev = _bulb([b"\x05", USAGE_REPLY])
+    assert run(dev.read_usage())["usage_month_energy"] == 150
+    assert sent(dev)[1] == "570f480601"
+
+
+def test_bulb_time_zone_frame() -> None:
+    for offset_s, frame in ((0, "570005020c"), (2 * 3600, "570005020e"),
+                            (-5 * 3600, "5700050207"), (int(5.5 * 3600), "5700050212")):
+        dev = _bulb([b"\x01"])
+        with patch("time.localtime", return_value=time.struct_time(
+                (2027, 1, 1, 0, 0, 0, 0, 1, 0, "X", offset_s))):
+            assert run(dev.sync_time_zone())
+        assert sent(dev) == [frame]
+
+
+def test_bulb_settings_writes() -> None:
+    for state, frame in (("last_state", "570f470200"), ("on", "570f470201"),
+                         ("off", "570f470202")):
+        dev = _bulb([b"\x01"])
+        run(dev.set_power_on_state(state))
+        assert sent(dev) == [frame] and dev.data["power_on_state"] == state
+    # sleep timer: end time (Unix s), 00 turn off, fade flag, fade s; 0 deletes it
+    dev = _bulb([b"\x01", b"\x01"], {"timer_fade": "300"})
+    with patch("time.time", return_value=1_800_000_000):
+        run(dev.set_off_timer(10))
+    run(dev.set_off_timer(0, fade=0))
+    assert sent(dev) == ["570f4705" + f"{1_800_000_600:08x}" + "0001012c",
+                         "570f4705000000000000" + "0000"]
+    assert dev.data["timer_running"] is False
+    with pytest.raises(OperationError):
+        run(_bulb([b"\x05"]).set_power_on_state("on"))
+    with pytest.raises(ValueError):
+        run(_bulb().set_off_timer(10, fade=7))
+
+
+def test_bulb_never_sends_unsafe_frames() -> None:
+    """No OTA, Wi-Fi, reset or preset-memory write (570F4704) from any method."""
+    dev = _bulb(lambda _cmd: b"\x01" + bytes(14), {"color_mode": 3})
+    run(dev.read_settings())
+    for method, args in (("turn_on", ()), ("set_effect", ("colorful",)),
+                         ("set_effect", ("loop",)), ("set_power_on_state", ("on",)),
+                         ("set_off_timer", (5,))):
+        run(getattr(dev, method)(*args))
+    assert not [c for c in sent(dev) if c.startswith("570f4704")]

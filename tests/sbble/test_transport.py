@@ -10,6 +10,16 @@ from bleak.backends.device import BLEDevice
 from custom_components.ha_switchbot_ble.sbble import LockStatus
 from custom_components.ha_switchbot_ble.sbble.core import connection as conn_mod
 from custom_components.ha_switchbot_ble.sbble.core.crypto import AesMode, Session
+from custom_components.ha_switchbot_ble.sbble.devices.lights.ceiling_light import CeilingLight
+from custom_components.ha_switchbot_ble.sbble.devices.lights.color_bulb import ColorBulb
+from custom_components.ha_switchbot_ble.sbble.devices.lights.neon_lamp import NeonLamp
+from custom_components.ha_switchbot_ble.sbble.devices.lights.rgbicww_ceiling_light import (
+    RgbicwwCeilingLight,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.rgbicww_strip_light import (
+    RgbicwwStripLight,
+)
+from custom_components.ha_switchbot_ble.sbble.devices.lights.strip_light_3 import StripLight3
 from custom_components.ha_switchbot_ble.sbble.devices.locks.lock_ultra import LockUltra
 from custom_components.ha_switchbot_ble.sbble.devices.sensors.indoor_outdoor_thermo_hygrometer import (
     IndoorOutdoorThermoHygrometer,
@@ -340,4 +350,247 @@ def test_lock_ultra_half_lock_refused_from_full_lock() -> None:
         lock.merge({"status": LockStatus.UNLOCKED})
         assert await lock.half_lock()
         lock._operate.assert_awaited_once()
+    asyncio.run(run())
+
+
+class FakeStrip:
+    """A floor-lamp family light as docs/light-strips.md describes it: set commands
+    answer with the status frame, scenes and effects with a bare result."""
+
+    def __init__(self, mode: int = 2, brightness: int = 40) -> None:
+        self.mode, self.brightness, self.rgb = mode, brightness, (0, 0, 0)
+        self.effect_id, self.speed, self.colours = 0, 0, []
+        self.seen: list[str] = []
+
+    def status(self) -> bytes:
+        return bytes((0x01, 0x80, self.brightness, *self.rgb, 0, 0x0B, 0xB8, 0xFF, self.mode))
+
+    def __call__(self, plain: bytes) -> bytes:
+        cmd = plain.hex()
+        self.seen.append(cmd)
+        if cmd.startswith("570f490114"):
+            self.brightness = plain[5]
+            return self.status()
+        if cmd.startswith("570f490112"):
+            self.brightness, self.rgb, self.mode = plain[5], tuple(plain[6:9]), 2
+            return self.status()
+        if cmd.startswith("570f4907"):
+            self.mode = 3
+            return b"\x01"
+        if cmd.startswith("570f490d01"):
+            # 57 0f 49 0d 01 {id lo} {id hi << 4 | count} {offset} RGB...
+            if plain[7] == 0:
+                self.colours = []
+            self.effect_id = plain[5] | (plain[6] >> 4) << 8
+            self.colours += [plain[i:i + 3] for i in range(8, len(plain), 3)]
+            return b"\x06"  # accepted by the floor-lamp family
+        if cmd.startswith("570f490d03"):
+            self.mode, self.speed = 7, plain[5]
+            return b"\x01"
+        if cmd == "570f4a01":
+            return self.status()
+        if cmd == "570f4a0d02":
+            return b"\x01" + self.effect_id.to_bytes(2, "big") + bytes((self.speed, len(self.colours)))
+        if cmd.startswith("570f4a0d01"):
+            offset, n = plain[5], plain[6]
+            return bytes((0x01, offset)) + b"".join(self.colours[offset:offset + n])
+        raise AssertionError(f"unexpected {cmd}")
+
+
+def test_neon_lamp_is_encrypted_and_takes_the_state_from_the_reply() -> None:
+    async def run() -> None:
+        strip = FakeStrip()
+        client = FakeClient(strip, True)
+        lamp = NeonLamp(BLE, key_id="ab", encryption_key=KEY)
+        with _connect([client]):
+            assert await lamp.set_rgb(60, 255, 0, 0)
+        assert client.written[0].startswith(bytes.fromhex("570000000f2103ab"))
+        assert client.written[1][:2] == bytes.fromhex("57ab")  # encrypted frame
+        assert strip.seen == ["570f4901123cff0000"]  # no status read afterwards
+        assert lamp.rgb == (255, 0, 0) and lamp.brightness == 60 and lamp.color_temp is None
+        await lamp.disconnect()
+    asyncio.run(run())
+
+
+def test_scene_uses_the_current_brightness() -> None:
+    async def run() -> None:
+        strip = FakeStrip(brightness=40)
+        light = StripLight3(BLE, key_id="ab", encryption_key=KEY)
+        light.merge({"brightness": 40, "isOn": True, "color_mode": 2})
+        with _connect([FakeClient(strip, True)]):
+            assert await light.set_effect("forest")
+        assert strip.seen == ["570f49070200032806",
+                              "570f490701000400006400228b223cb371",
+                              "570f49070100040390ee90", "570f4a01"]
+        assert light.get_effect() == "forest" and light.data["color_mode"] == 3
+        await light.disconnect()
+    asyncio.run(run())
+
+
+def test_rgbic_effect_frames_and_read_back() -> None:
+    async def run() -> None:
+        strip = FakeStrip()
+        light = RgbicwwStripLight(BLE, key_id="ab", encryption_key=KEY)
+        with _connect([FakeClient(strip, True)]):
+            assert await light.set_effect("rainbow")
+            # colours first (3 a packet), the speed once at the end
+            assert strip.seen == ["570f490d01160600ff0000ff7f00ffff00",
+                                  "570f490d0116060300ff000000ff9400d3",
+                                  "570f490d03fa", "570f4a01"]
+            light.data.pop("effect")  # as after a restart
+            strip.seen.clear()
+            await light.refresh()  # new advertisement sequence
+            assert strip.seen == ["570f4a01", "570f4a0d02", "570f4a0d010005", "570f4a0d010501"]
+            assert light.get_effect() == "rainbow" and light.data["effect_speed"] == 250
+        await light.disconnect()
+    asyncio.run(run())
+
+
+class FakeCeiling:
+    """A Ceiling Light as docs/ceiling-lights.md section 2 describes it: plain
+    frames, a bare result for every write."""
+
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    def __call__(self, plain: bytes) -> bytes:
+        cmd = plain.hex()
+        self.seen.append(cmd)
+        if cmd.startswith("570f5401"):
+            return b"\x01"
+        if cmd == "570f5581":
+            return bytes.fromhex("01 80 32 0bb8")
+        raise AssertionError(f"unexpected {cmd}")
+
+
+def test_ceiling_light_is_plain_and_reads_nothing_after_a_command() -> None:
+    async def run() -> None:
+        lamp = CeilingLight(BLE)
+        lamp.merge({"isOn": True, "color_mode": 0, "brightness": 40, "cw": 3000})
+        client = FakeClient(FakeCeiling(), False)
+        with _connect([client]):
+            assert await lamp.set_brightness(70)
+            assert await lamp.set_night_light(True)
+            assert await lamp.turn_off()
+        assert client.written == [bytes.fromhex(f) for f in (
+            "570f5401010001460bb8", "570f5401010101140bb8", "570f540102ff01ffffff")]
+        assert lamp.is_night_light_on() is False and lamp.data["isOn"] is False
+        await lamp.disconnect()
+    asyncio.run(run())
+
+
+def test_rgbicww_ceiling_light_is_encrypted_and_plays_effects_in_order() -> None:
+    class FakeCeiling2(FakeStrip):
+        """The ring answers like the RGBIC strips; the part mask and the white
+        commands answer with a bare result."""
+
+        def __call__(self, plain: bytes) -> bytes:
+            cmd = plain.hex()
+            if cmd.startswith(("570f490101", "570f490109", "570f490110", "570f490111")):
+                self.seen.append(cmd)
+                return b"\x0e"  # accepted by the JS codec
+            return super().__call__(plain)
+
+    async def run() -> None:
+        lamp = FakeCeiling2()
+        client = FakeClient(lamp, True)
+        light = RgbicwwCeilingLight(BLE, key_id="ab", encryption_key=KEY)
+        with _connect([client]):
+            assert await light.set_parts(white=True)
+            assert await light.set_main(80, 4000)
+            # kept from the frames sent, nothing read
+            assert light.main_on and light.main_brightness == 80
+            assert light.main_color_temp == 4000
+            assert await light.set_effect("rainbow")
+        assert client.written[0].startswith(bytes.fromhex("570000000f2103ab"))
+        assert all(frame[:2] == bytes.fromhex("57ab") for frame in client.written[1:])
+        assert lamp.seen == ["570f49010181", "570f490111500fa0",
+                             "570f490d01160600ff0000ff7f00ffff00",
+                             "570f490d0116060300ff000000ff9400d3",
+                             "570f490d03fa", "570f4a01"]
+        assert light.get_effect() == "rainbow"
+        await light.disconnect()
+    asyncio.run(run())
+
+
+
+class FakeBulb:
+    """A Color Bulb as docs/color-bulb.md describes it: plain frames, a bare
+    result for every write, the status and the reads of section 3."""
+
+    def __init__(self, presets: int = 3, loop: int = 2) -> None:
+        self.seen: list[str] = []
+        self.presets, self.loop = presets, loop
+
+    def __call__(self, plain: bytes) -> bytes:
+        cmd = plain.hex()
+        self.seen.append(cmd)
+        assert not cmd.startswith("570f4704"), "never write the preset memory"
+        if cmd.startswith("570f47") or cmd.startswith("570005"):
+            return b"\x01"
+        replies = {
+            "570f4801": "01 80 32 ff8000 0bb8 03 01",
+            "570003": "01 64 1f",
+            "570f480400": f"01 00 00 02 03 {self.presets:02x}",
+            "570f480404": f"01 {self.loop:02x}" + "".join(f" {i:02x}" for i in range(1, self.loop + 1)),
+            "570f4802": "01 01",
+            "570f4805": "01 0000000000 00000000 00 00 0000",
+            "570f480601": "01 003c 0005 01a4 0023 0708 0096",
+        }
+        if cmd in replies:
+            return bytes.fromhex(replies[cmd])
+        if cmd.startswith("570f48040301"):
+            index = int(cmd[12:], 16)
+            assert index < self.presets
+            return bytes([1, 0, index, 50, 2, 1, 4])  # fade in, breath
+        raise AssertionError(f"unexpected {cmd}")
+
+
+def test_color_bulb_is_plain_and_reads_nothing_after_a_command() -> None:
+    async def run() -> None:
+        bulb = ColorBulb(BLE)
+        fake = FakeBulb()
+        client = FakeClient(fake, False)
+        with _connect([client]):
+            assert await bulb.set_rgb(50, 255, 0, 0)
+            assert await bulb.set_color_temp(40, 3000)
+            assert await bulb.turn_off()
+        assert fake.seen == ["570f47011232ff0000", "570f470113280bb8", "570f470102"]
+        assert bulb.data["isOn"] is False and bulb.color_temp == 3000
+        await bulb.disconnect()
+    asyncio.run(run())
+
+
+def test_color_bulb_reads_the_presets_with_the_settings_only() -> None:
+    async def run() -> None:
+        bulb = ColorBulb(BLE)
+        fake = FakeBulb(presets=3, loop=2)
+        client = FakeClient(fake, False)
+        with _connect([client]):
+            await bulb.read_settings()
+            presets = [c for c in fake.seen if c.startswith("570f4804")]
+            assert presets == ["570f480400", "570f4804030101", "570f4804030102", "570f480404"]
+            assert bulb.get_effect_list == ["colorful", "flickering", "breathing", "loop"]
+            fake.seen.clear()
+            await bulb.refresh()  # a new advertisement sequence: the status only
+            assert fake.seen == ["570f4801"] and bulb.get_effect() == "flickering"
+            fake.seen.clear()
+            assert await bulb.set_effect("loop")
+            assert fake.seen == ["570f47010104"] and bulb.get_effect() == "loop"
+        await bulb.disconnect()
+    asyncio.run(run())
+
+
+def test_color_bulb_sets_the_time_zone_before_the_usage_read() -> None:
+    async def run() -> None:
+        bulb = ColorBulb(BLE)
+        fake = FakeBulb()
+        client = FakeClient(fake, False)
+        with _connect([client]):
+            await bulb.read_settings()
+        zone = next(i for i, c in enumerate(fake.seen) if c.startswith("57000502"))
+        assert fake.seen[zone + 1] == "570f480601" and fake.seen[-1] == "570f480601"
+        assert bulb.data["power_on_state"] == "on" and bulb.data["usage_day_time"] == 60
+        assert not [c for c in fake.seen if c.startswith("570f4704")]
+        await bulb.disconnect()
     asyncio.run(run())

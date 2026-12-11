@@ -19,7 +19,9 @@ from .coordinator import SwitchbotDataUpdateCoordinator
 from .entity import SwitchbotEntity, exception_handler, platform_setup
 from .sbble.devices.air.air_purifier_base import AirPurifierBase
 from .sbble.devices.air.circulator_fan_pro import CirculatorFanPro
+from .sbble.devices.lights.color_bulb import ColorBulb
 from .sbble.devices.lights.light_base import ColorMode as SwitchBotColorMode, LightBase
+from .sbble.devices.lights.rgbicww_ceiling_light import RgbicwwCeilingLight
 
 SWITCHBOT_COLOR_MODE_TO_HASS = {
     SwitchBotColorMode.RGB: ColorMode.RGB,
@@ -101,12 +103,10 @@ class SwitchbotAirPurifierLightEntity(SwitchbotEntity, LightEntity, RestoreEntit
         self.async_write_ha_state()
 
 
-class SwitchbotLightEntity(SwitchbotEntity, LightEntity):
-    """Representation of switchbot light bulb."""
+class SwitchbotLightBaseEntity(SwitchbotEntity, LightEntity):
+    """A SwitchBot light (LightBase): colour modes, effects and commands of the device."""
 
     _device: LightBase
-    _attr_name = None
-    _attr_translation_key = "light"
 
     @property
     @override
@@ -176,6 +176,14 @@ class SwitchbotLightEntity(SwitchbotEntity, LightEntity):
         """Return true if the light is on."""
         return self._device.on
 
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """The strips' colour preview from the advertisement (#RRGGBB, 2 bits a channel)."""
+        if (preview := self._device.data.get("color_preview")) is None:
+            return None
+        return {"color_preview": preview}
+
     @exception_handler
     @override
     async def async_turn_on(self, **kwargs: Any) -> None:
@@ -195,7 +203,10 @@ class SwitchbotLightEntity(SwitchbotEntity, LightEntity):
             return
         if ATTR_EFFECT in kwargs:
             effect = kwargs[ATTR_EFFECT]
-            await self._device.set_effect(effect)
+            # scenes carry the brightness; without one asked for, the current one
+            await self._device.set_effect(
+                effect, brightness if ATTR_BRIGHTNESS in kwargs else None
+            )
             return
         if ATTR_RGB_COLOR in kwargs:
             rgb = kwargs[ATTR_RGB_COLOR]
@@ -212,6 +223,117 @@ class SwitchbotLightEntity(SwitchbotEntity, LightEntity):
         """Instruct the light to turn off."""
         _LOGGER.debug("Turning off light %s, address %s", kwargs, self._address)
         await self._device.turn_off()
+
+
+class SwitchbotLightEntity(SwitchbotLightBaseEntity):
+    """The device's light (named after the device)."""
+
+    _attr_name = None
+    _attr_translation_key = "light"
+
+
+class SwitchbotBulbLightEntity(SwitchbotLightEntity):
+    """Color Bulb: the effects are the dynamic presets stored on the bulb.
+
+    Their keys stay fixed (``colorful``, ``flickering``, ``breathing``,
+    ``preset_3``, …, ``loop``) and are translated as "Rainbow", "Preset 1", …
+    under their own translation key, as the shared light names (``flickering``
+    = "Flickering") would not describe a user preset. The list changes when
+    the presets are read again; each preset's transition modes are in the
+    ``preset_modes`` attribute (not recorded).
+    """
+
+    _device: ColorBulb
+    _attr_translation_key = "bulb"
+    _unrecorded_attributes = frozenset({"preset_modes"})
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Transition modes of each dynamic preset, by effect key."""
+        if not (modes := self._device.preset_modes()):
+            return None
+        return {"preset_modes": modes}
+
+
+class SwitchbotCeilingRingEntity(SwitchbotLightBaseEntity):
+    """RGBICWW Ceiling Light: the RGBIC colour ring (RGB, effects)."""
+
+    _device: RgbicwwCeilingLight
+    _attr_translation_key = "ring"
+
+    def __init__(self, coordinator: SwitchbotDataUpdateCoordinator) -> None:
+        """Initialize the colour ring."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.base_unique_id}-ring"
+
+
+class SwitchbotCeilingMainLightEntity(SwitchbotEntity, LightEntity):
+    """RGBICWW Ceiling Light: the white main light (brightness, colour temperature)."""
+
+    _device: RgbicwwCeilingLight
+    _attr_translation_key = "main_light"
+    _attr_supported_color_modes = {ColorMode.COLOR_TEMP}
+    _attr_color_mode = ColorMode.COLOR_TEMP
+
+    def __init__(self, coordinator: SwitchbotDataUpdateCoordinator) -> None:
+        """Initialize the main light."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.base_unique_id}-main_light"
+
+    @property
+    @override
+    def min_color_temp_kelvin(self) -> int:
+        """Return the min color temperature."""
+        return self._device.min_temp
+
+    @property
+    @override
+    def max_color_temp_kelvin(self) -> int:
+        """Return the max color temperature."""
+        return self._device.max_temp
+
+    @property
+    @override
+    def is_on(self) -> bool | None:
+        """Return true if the main light is on."""
+        return self._device.main_on
+
+    @property
+    @override
+    def brightness(self) -> int | None:
+        """Return the brightness of the main light."""
+        return max(0, min(255, round(self._device.main_brightness * 2.55)))
+
+    @property
+    @override
+    def color_temp_kelvin(self) -> int | None:
+        """Return the color temperature of the main light."""
+        return self._device.main_color_temp
+
+    @exception_handler
+    @override
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn the main light on, with brightness and / or colour temperature."""
+        _LOGGER.debug("Turning on main light %s, address %s", kwargs, self._address)
+        if ATTR_COLOR_TEMP_KELVIN in kwargs:
+            kelvin = max(self._device.min_temp,
+                         min(self._device.max_temp, kwargs[ATTR_COLOR_TEMP_KELVIN]))
+            brightness = round(kwargs.get(ATTR_BRIGHTNESS, self.brightness or 255) / 255 * 100)
+            await self._device.set_main(max(1, brightness), kelvin)
+            return
+        if ATTR_BRIGHTNESS in kwargs:
+            await self._device.set_main_brightness(
+                max(1, round(kwargs[ATTR_BRIGHTNESS] / 255 * 100)))
+            return
+        await self._device.set_parts(white=True)
+
+    @exception_handler
+    @override
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn the main light off (the ring is left as it is)."""
+        _LOGGER.debug("Turning off main light %s, address %s", kwargs, self._address)
+        await self._device.set_parts(white=False)
 
 
 class SwitchbotCirculatorFanProLightEntity(SwitchbotEntity, LightEntity):

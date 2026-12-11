@@ -1,4 +1,4 @@
-"""Bot, plugs and relays, lights, vacuums: one main entity each."""
+"""Bot, plugs and relays, vacuums: one main entity each (lights: lights.py)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ from homeassistant.components.switch import SwitchDeviceClass
 from homeassistant.const import Platform
 
 from ..entity import SwitchDesc
-from ..light import SwitchbotLightEntity
 from ..sbble import Model as M
 from ..sbble.devices.plugs.plug_mini_eu import POWER_ON_STATES, PlugMiniEU
 from ..switch import BotSwitch, ChannelSwitch
@@ -55,25 +54,6 @@ POWER = (
     ),
 )
 
-LIGHTS = tuple(
-    _one(type_, model, Platform.LIGHT, SwitchbotLightEntity)
-    for type_, model in (
-        ("bulb", M.COLOR_BULB),
-        ("light_strip", M.LIGHT_STRIP),
-        ("ceiling_light", M.CEILING_LIGHT),
-        ("ceiling_light_pro", M.CEILING_LIGHT_PRO),
-        ("floor_lamp", M.FLOOR_LAMP),
-        ("strip_light_3", M.STRIP_LIGHT_3),
-        ("rgbicww_strip_light", M.RGBICWW_STRIP_LIGHT),
-        ("rgbicww_floor_lamp", M.RGBICWW_FLOOR_LAMP),
-        ("rgbicww_light_bars", M.RGBICWW_LIGHT_BARS),
-        ("permanent_outdoor_light", M.PERMANENT_OUTDOOR_LIGHT),
-        ("candle_warmer_lamp", M.CANDLE_WARMER_LAMP),
-        ("rgbic_neon_rope_light", M.RGBIC_NEON_ROPE_LIGHT),
-        ("rgbic_neon_wire_rope_light", M.RGBIC_NEON_WIRE_ROPE_LIGHT),
-    )
-)
-
 VACUUMS = tuple(
     _one(type_, model, Platform.VACUUM, SwitchbotVacuumEntity)
     for type_, model in (
@@ -87,4 +67,4 @@ VACUUMS = tuple(
     )
 )
 
-SPECS = (*POWER, *LIGHTS, *VACUUMS)
+SPECS = (*POWER, *VACUUMS)

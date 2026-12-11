@@ -274,6 +274,9 @@
             },
             "allow_connect": {
                 "name": "Przyjmuje po\u0142\u0105czenia"
+            },
+            "timer_running": {
+                "name": "Wy\u0142\u0105cznik czasowy dzia\u0142a"
             }
         },
         "button": {
@@ -484,6 +487,40 @@
             "air_purifier_light": {
                 "name": "\u015awiat\u0142o"
             },
+            "bulb": {
+                "state_attributes": {
+                    "effect": {
+                        "state": {
+                            "breathing": "Preset 2",
+                            "colorful": "T\u0119cza",
+                            "flickering": "Preset 1",
+                            "loop": "P\u0119tla",
+                            "music": "Muzyka",
+                            "preset_10": "Preset 10",
+                            "preset_11": "Preset 11",
+                            "preset_12": "Preset 12",
+                            "preset_13": "Preset 13",
+                            "preset_14": "Preset 14",
+                            "preset_15": "Preset 15",
+                            "preset_16": "Preset 16",
+                            "preset_17": "Preset 17",
+                            "preset_18": "Preset 18",
+                            "preset_19": "Preset 19",
+                            "preset_20": "Preset 20",
+                            "preset_3": "Preset 3",
+                            "preset_4": "Preset 4",
+                            "preset_5": "Preset 5",
+                            "preset_6": "Preset 6",
+                            "preset_7": "Preset 7",
+                            "preset_8": "Preset 8",
+                            "preset_9": "Preset 9"
+                        }
+                    },
+                    "preset_modes": {
+                        "name": "Tryby preset\u00f3w"
+                    }
+                }
+            },
             "circulator_fan_pro_light": {
                 "name": "\u015awiat\u0142o"
             },
@@ -498,6 +535,7 @@
                             "christmas": "Bo\u017ce Narodzenie",
                             "colorful": "Kolorowy",
                             "cool": "Ch\u0142odny",
+                            "dining": "Posi\u0142ek",
                             "dream": "Marzenie",
                             "dynamic": "Dynamiczny",
                             "energy": "Energia",
@@ -507,11 +545,14 @@
                             "flickering": "Migotanie",
                             "flow": "Przep\u0142yw",
                             "forest": "Las",
+                            "full_light": "Pe\u0142ne \u015bwiat\u0142o",
                             "game": "Gra",
                             "halloween": "Halloween",
                             "heartbeat": "Bicie serca",
+                            "leisure": "Odpoczynek",
                             "lightning": "B\u0142yskawica",
                             "meditation": "Medytacja",
+                            "midnight": "P\u00f3\u0142noc",
                             "modern": "Nowoczesny",
                             "movie": "Film",
                             "mystery": "Tajemnica",
@@ -519,11 +560,13 @@
                             "ocean": "Ocean",
                             "party": "Impreza",
                             "rainbow": "T\u0119cza",
+                            "reading": "Czytanie",
                             "relax": "Relaks",
                             "rock": "Rock",
                             "romance": "Romantyczny",
                             "rose": "R\u00f3\u017ca",
                             "sleep": "Sen",
+                            "sleeping": "Zasypianie",
                             "smooth": "P\u0142ynny",
                             "starlight": "Blask gwiazd",
                             "starlit_sky": "Gwia\u017adziste niebo",
@@ -532,6 +575,44 @@
                             "sunset": "Zach\u00f3d s\u0142o\u0144ca",
                             "valentine_day": "Walentynki",
                             "vitality": "Witalno\u015b\u0107",
+                            "waves": "Fale"
+                        }
+                    }
+                }
+            },
+            "main_light": {
+                "name": "\u015awiat\u0142o g\u0142\u00f3wne"
+            },
+            "ring": {
+                "name": "Pier\u015bcie\u0144",
+                "state_attributes": {
+                    "effect": {
+                        "state": {
+                            "alarm": "Alarm",
+                            "cherry_blossom": "Kwiat wi\u015bni",
+                            "christmas": "Bo\u017ce Narodzenie",
+                            "dream": "Marzenie",
+                            "dynamic": "Dynamiczny",
+                            "energy": "Energia",
+                            "fireworks": "Fajerwerki",
+                            "game": "Gra",
+                            "halloween": "Halloween",
+                            "heartbeat": "Bicie serca",
+                            "lightning": "B\u0142yskawica",
+                            "meditation": "Medytacja",
+                            "movie": "Film",
+                            "mystery": "Tajemnica",
+                            "new_year": "Nowy Rok",
+                            "party": "Impreza",
+                            "rainbow": "T\u0119cza",
+                            "rock": "Rock",
+                            "romance": "Romantyczny",
+                            "sleep": "Sen",
+                            "starlight": "Blask gwiazd",
+                            "starlit_sky": "Gwia\u017adziste niebo",
+                            "sunrise": "Wsch\u00f3d s\u0142o\u0144ca",
+                            "sunset": "Zach\u00f3d s\u0142o\u0144ca",
+                            "valentine_day": "Walentynki",
                             "waves": "Fale"
                         }
                     }
@@ -598,6 +679,18 @@
             },
             "temperature_calibration": {
                 "name": "Kalibracja temperatury"
+            },
+            "music_sensitivity": {
+                "name": "Czu\u0142o\u015b\u0107 muzyki"
+            },
+            "scene_speed": {
+                "name": "Tempo sceny"
+            },
+            "effect_speed": {
+                "name": "Pr\u0119dko\u015b\u0107 efektu"
+            },
+            "bead_count": {
+                "name": "Liczba diod"
             }
         },
         "select": {
@@ -733,6 +826,33 @@
                     "performance": "Wydajny",
                     "quiet": "Cichy",
                     "quietdrift": "QuietDrift"
+                }
+            },
+            "timer_fade": {
+                "name": "Wygaszanie wy\u0142\u0105cznika czasowego",
+                "state": {
+                    "0": "Bez wygaszania",
+                    "5": "5 s",
+                    "15": "15 s",
+                    "30": "30 s",
+                    "60": "1 min",
+                    "300": "5 min",
+                    "600": "10 min",
+                    "900": "15 min",
+                    "1800": "30 min",
+                    "2700": "45 min",
+                    "3600": "1 h"
+                }
+            },
+            "music_style": {
+                "name": "Styl muzyki",
+                "state": {
+                    "beat": "Rytm",
+                    "audio_wave": "Fala d\u017awi\u0119ku",
+                    "bloom": "Rozkwit",
+                    "collision": "Zderzenie",
+                    "flow": "Przep\u0142yw",
+                    "energy": "Energia"
                 }
             }
         },
@@ -988,6 +1108,24 @@
                     "horizontal": "Lamele poziome",
                     "vertical": "Lamele pionowe"
                 }
+            },
+            "usage_day_time": {
+                "name": "Czas \u015bwiecenia (ostatni dzie\u0144)"
+            },
+            "usage_day_energy": {
+                "name": "Energia (ostatni dzie\u0144)"
+            },
+            "usage_week_time": {
+                "name": "Czas \u015bwiecenia (7 dni)"
+            },
+            "usage_week_energy": {
+                "name": "Energia (7 dni)"
+            },
+            "usage_month_time": {
+                "name": "Czas \u015bwiecenia (miesi\u0105c)"
+            },
+            "usage_month_energy": {
+                "name": "Energia (miesi\u0105c)"
             }
         },
         "switch": {
@@ -1093,6 +1231,12 @@
             },
             "touch_and_go": {
                 "name": "Touch & Go"
+            },
+            "music": {
+                "name": "Tryb muzyki"
+            },
+            "night_light": {
+                "name": "\u015awiat\u0142o nocne"
             }
         },
         "vacuum": {

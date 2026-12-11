@@ -1,177 +1,142 @@
-"""What the RGBIC lights share: strip protocol, encrypted, RGBIC effects and modes.
+"""What the RGBIC lights share: strip protocol, encrypted, RGBIC effects.
 
 RGBICWW Strip Light, RGBICWW Floor Lamp, RGBICWW Light Bars, Permanent Outdoor
-Light; the RGBIC neon rope lights use the effects with RGB only.
+Light; the RGBIC neon rope lights use the effects with RGB only. Effects are
+``570F490D`` frames built from :data:`presets.RGBIC_EFFECTS`.
 """
 
 from __future__ import annotations
 
-from enum import Enum
 from typing import ClassVar
 
-from ...core.device import EncryptedDevice
+from ...core.errors import OperationError
 from .light_base import ColorMode
-from .strip_base import LightStripBase, parse_strip_cw
+from .presets import RGBIC_EFFECTS, Preset, effect_frames, match
+from .strip_base import (
+    COLOR_MODES,
+    DEFAULT_MUSIC_SENSITIVITY,
+    DEFAULT_SCENE_BRIGHTNESS,
+    MULTI_COLOUR,
+    MUSIC_COLOURS,
+    NO_EFFECT,
+    EncryptedStripBase,
+    StripLightColorMode,
+    strip_parser,
+)
+
+# one mode numbering for every strip; the old name stays importable
+RGBICStripLightColorMode = StripLightColorMode
+
+__all__ = ["COLOR_MODES", "RGBICStripLightColorMode", "RgbicLightBase", "RgbicNeonLightBase"]
+
+EFFECT_PARAMS = "570F4A0D02"  # [1..2] effect id BE, [3] speed, [4] colour count
+EFFECT_COLOURS = "570F4A0D01"  # + offset + n (<= 5): RGB from [2]
+MUSIC_STYLE = "570F4A0800"  # [1] style
+BEAD_COUNT = "570F4A03"  # [1] 1-72; write 570F4903 {n}
+# RgbicMusicEnum in the app
+MUSIC_STYLES = ("beat", "audio_wave", "bloom", "collision", "flow", "energy")
+BEADS_MIN_FIRMWARE = 7  # bead count and segments: BLE firmware version >= 7 (raw byte)
 
 
-class RGBICStripLightColorMode(Enum):
-    SEGMENTED = 1
-    RGB = 2
-    SCENE = 3
-    MUSIC = 4
-    CONTROLLER = 5
-    COLOR_TEMP = 6
-    EFFECT = 7
-    UNKNOWN = 10
-
-
-COLOR_MODES = {
-    RGBICStripLightColorMode.SEGMENTED: ColorMode.EFFECT,
-    RGBICStripLightColorMode.RGB: ColorMode.RGB,
-    RGBICStripLightColorMode.SCENE: ColorMode.EFFECT,
-    RGBICStripLightColorMode.MUSIC: ColorMode.EFFECT,
-    RGBICStripLightColorMode.CONTROLLER: ColorMode.EFFECT,
-    RGBICStripLightColorMode.COLOR_TEMP: ColorMode.COLOR_TEMP,
-    RGBICStripLightColorMode.EFFECT: ColorMode.EFFECT,
-    RGBICStripLightColorMode.UNKNOWN: ColorMode.OFF,
-}
-
-RGBIC_EFFECTS: dict[str, list[str]] = {
-    "romance": [
-        "570F490D01350100FF10EE",
-        "570F490D0363",
-    ],
-    "energy": [
-        "570F490D01000300ED070F34FF14FFE114",
-        "570F490D03FA",
-    ],
-    "heartbeat": [
-        "570F490D01020400FFDEADFE90FDFF9E3D",
-        "570F490D01020403FCBAFD",
-        "570F490D03FA",
-    ],
-    "party": [
-        "570F490D01030400FF8A47FF524DFF4DEE",
-        "570F490D010304034DFF8C",
-        "570F490D03FA",
-    ],
-    "dynamic": [
-        "570F490D010403004DFFFB4DFF4FFFBF4D",
-        "570F490D03FA",
-    ],
-    "mystery": [
-        "570F490D01050300F660F6F6D460C6F660",
-        "570F490D03FA",
-    ],
-    "lightning": [
-        "570F490D01340100FFD700",
-        "570F490D03FA",
-    ],
-    "rock": [
-        "570F490D01090300B0F6606864FCFFBC3D",
-        "570F490D03FA",
-    ],
-    "starlight": [
-        "570F490D010A0100FF8C00",
-        "570F490D0363",
-    ],
-    "valentine_day": [
-        "570F490D010C0300FDE0FFFFCC8AD7FF8A",
-        "570F490D03FA",
-    ],
-    "dream": [
-        "570F490D010E0300A3E5FF73F019FFA8E5",
-        "570F490D03FA",
-    ],
-    "alarm": [
-        "570F490D013E0100FF0000",
-        "570F490D03FA",
-    ],
-    "fireworks": [
-        "570F490D01110300FFAA33FFE233FF5CDF",
-        "570F490D03FA",
-    ],
-    "waves": [
-        "570F490D013D01001E90FF",
-        "570F490D03FA",
-    ],
-    "christmas": [
-        "570F490D01380400DC143C228B22DAA520",
-        "570F490D0363",
-        "570F490D0138040332CD32",
-        "570F490D0363",
-    ],
-    "rainbow": [
-        "570F490D01160600FF0000FF7F00FFFF00",
-        "570F490D03FA",
-        "570F490D0116060300FF000000FF9400D3",
-        "570F490D03FA",
-    ],
-    "game": [
-        "570F490D011A0400D05CFF668FFFFFEFD5",
-        "570F490D0363",
-        "570F490D011A0403FFC55C",
-        "570F490D0363",
-    ],
-    "halloween": [
-        "570F490D01320300FF8C009370DB32CD32",
-        "570F490D0364",
-    ],
-    "meditation": [
-        "570F490D013502001E90FF9370DB",
-        "570F490D0364",
-    ],
-    "starlit_sky": [
-        "570F490D010D010099C8FF",
-        "570F490D0364",
-    ],
-    "sleep": [
-        "570F490D01370300FF8C002E4E3E3E3E5E",
-        "570F490D0364",
-    ],
-    "movie": [
-        "570F490D013602001919704B0082",
-        "570F490D0364",
-    ],
-    "sunrise": [
-        "570F490D013F0200FFD700FF4500",
-        "570F490D03FA",
-        "570F490D03FA",
-    ],
-    "sunset": [
-        "570F490D01390300FF4500FFA500483D8B",
-        "570F490D0363",
-        "570F490D0363",
-    ],
-    "new_year": [
-        "570F490D013F0300FF0000FFD700228B22",
-        "570F490D0364",
-    ],
-    "cherry_blossom": [
-        "570F490D01400200FFB3C1FF69B4",
-        "570F490D0364",
-    ],
-}
-
-
-class RgbicLightBase(LightStripBase, EncryptedDevice):
+class RgbicLightBase(EncryptedStripBase):
     """RGBICWW lights: RGB and colour temperature."""
 
-    parse = staticmethod(parse_strip_cw(10))
-    effects: ClassVar[dict[str, list[str]]] = RGBIC_EFFECTS
+    parse = staticmethod(strip_parser(cw_at=10))  # rule group rgbic: no colour preview
+    presets: ClassVar[tuple[Preset, ...]] = RGBIC_EFFECTS
+    effect_mode = StripLightColorMode.EFFECT
     color_modes = frozenset({ColorMode.RGB, ColorMode.COLOR_TEMP})
+    # bead (LED group) count setting: RGBICWW Strip Light and Outdoor Light only
+    has_bead_count: ClassVar[bool] = False
 
-    @property
-    def color_mode(self) -> ColorMode:
-        mode = RGBICStripLightColorMode(self.data.get("color_mode") or 10)
-        return COLOR_MODES.get(mode, ColorMode.OFF)
+    def preset_frames(self, preset: Preset, brightness: int | None) -> list[str]:
+        """Effect frames carry no brightness: one asked for is sent after them."""
+        frames = effect_frames(preset)
+        if brightness is not None:
+            frames.append(self.brightness_command.format(f"{brightness:02X}"))
+        return frames
+
+    async def read_effect(self) -> str | None:
+        """The running effect: id from ``570F4A0D02``, colours from ``570F4A0D01``,
+        matched against the built-in list (ids 50-63 are also the animations of
+        custom effects, so the colours decide)."""
+        params = await self.request(EFFECT_PARAMS)
+        if not self._accepted(params) or len(params) < 5:
+            return None
+        effect_id, count = int.from_bytes(params[1:3], "big"), params[4]
+        self.merge({"effect_speed": params[3]})
+        colours: list[int] = []
+        while len(colours) < count:
+            n = min(5, count - len(colours))
+            reply = await self.request(f"{EFFECT_COLOURS}{len(colours):02X}{n:02X}")
+            if not self._accepted(reply):
+                return None
+            rgb = reply[2:2 + 3 * n]
+            if len(rgb) < 3:
+                break
+            colours += [int.from_bytes(rgb[i:i + 3], "big") for i in range(0, len(rgb) - 2, 3)]
+        preset = match(self.presets, effect_id, colours)
+        self.merge({"effect": preset.key if preset else NO_EFFECT})
+        return preset.key if preset else None
 
 
-class RgbicNeonLightBase(LightStripBase, EncryptedDevice):
-    """RGBIC neon rope lights: RGB only, RGBIC effects."""
+    # --- settings -----------------------------------------------------------------------
 
-    effects: ClassVar[dict[str, list[str]]] = RGBIC_EFFECTS
+    async def _read_mode_settings(self) -> None:
+        """Effect speed (``570F4A0D02`` [3]), music style and colours, bead count."""
+        if (params := await self._read(EFFECT_PARAMS, 5)) is not None:
+            self.merge({"effect_speed": params[3]})
+        if (style := await self._read(MUSIC_STYLE, 2)) is not None and style[1] < len(MUSIC_STYLES):
+            self.merge({"music_style": MUSIC_STYLES[style[1]]})
+        if (music := await self._read(MUSIC_COLOURS, 2)) is not None:
+            self.merge({"music_multi": music[1]})
+        if self.has_bead_count and self._firmware_raw() >= BEADS_MIN_FIRMWARE \
+                and (beads := await self._read(BEAD_COUNT, 2)) is not None:
+            self.merge({"bead_count": beads[1]})
 
-    @property
-    def color_mode(self) -> ColorMode:
-        return ColorMode.RGB
+    def _firmware_raw(self) -> int:
+        return round((self.data.get("firmware") or 0) * 10)
+
+    async def set_effect_speed(self, speed: int) -> None:
+        """Effect speed byte 0-255 (``570F490D03``; the app shows round(v / 2.55) %)."""
+        if not 0 <= speed <= 255:
+            raise ValueError("speed must be 0-255")
+        await self._write(f"570F490D03{speed:02X}", "effect speed")
+        self.merge({"effect_speed": speed})
+
+    def music_frame(self) -> str:
+        """``570F4908 02 {multi} {style} {brightness} 00 {sensitivity} {00|02}``: the
+        last byte is 00 for Beat, else 02, meaning unknown (?)."""
+        multi = self.data.get("music_multi", MULTI_COLOUR)
+        style = MUSIC_STYLES.index(self.data.get("music_style") or MUSIC_STYLES[0])
+        sensitivity = self.data.get("music_sensitivity", DEFAULT_MUSIC_SENSITIVITY)
+        brightness = max(1, self.brightness or DEFAULT_SCENE_BRIGHTNESS)
+        return (f"570F490802{multi:02X}{style:02X}{brightness:02X}00{sensitivity:02X}"
+                f"{0 if style == 0 else 2:02X}")
+
+    async def set_music_style(self, style: str) -> None:
+        """RGBIC music style; sent at once when music mode is on."""
+        if style not in MUSIC_STYLES:
+            raise ValueError(f"unknown music style {style}")
+        self.merge({"music_style": style})
+        if self.is_music_on():
+            await self._write(self.music_frame(), "music style")
+
+    async def set_bead_count(self, count: int) -> None:
+        """Number of LED groups, 1-72 (``570F4903``)."""
+        if not self.has_bead_count:
+            raise OperationError(f"{self.model} has no bead count setting")
+        if not 1 <= count <= 72:
+            raise ValueError("bead count must be 1-72")
+        await self._write(f"570F4903{count:02X}", "bead count")
+        self.merge({"bead_count": count})
+
+
+class RgbicNeonLightBase(RgbicLightBase):
+    """RGBIC neon rope lights: RGB only (no white tab in the app), RGBIC effects.
+
+    The rgbic advertisement rule gives them a colour temperature too; it is
+    parsed but not used.
+    """
+
+    color_modes = frozenset({ColorMode.RGB})
+    color_temp_command = ""
