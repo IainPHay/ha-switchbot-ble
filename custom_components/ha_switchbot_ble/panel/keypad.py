@@ -205,4 +205,10 @@ async def ws_vision_counts(hass: HomeAssistant, entry: ConfigEntry, msg: dict) -
     return {"counts": await entry.runtime_data.device.read_vision_credential_counts()}
 
 
-COMMANDS = (ws_subscribe, ws_op, ws_vision_counts)
+@entry_command("keypad/vision_history", {}, is_vision)
+async def ws_vision_history(hass: HomeAssistant, entry: ConfigEntry, msg: dict) -> dict:
+    """Admin-only manual snapshot of recent authentication event metadata."""
+    return await entry.runtime_data.device.read_vision_history()
+
+
+COMMANDS = (ws_subscribe, ws_op, ws_vision_counts, ws_vision_history)

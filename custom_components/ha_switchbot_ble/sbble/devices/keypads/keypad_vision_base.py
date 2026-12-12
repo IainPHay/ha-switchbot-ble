@@ -29,6 +29,7 @@ from .keypad_vision_detection import (
     change_detection,
     detection_command,
 )
+from .keypad_vision_history import read_snapshot
 from .keypad_vision_settings import SETTINGS_KEYS, SettingsRead, read_settings
 from .keypad_vision_volume import CHANNELS, VolumeAttempt, change_volume, volume_command
 
@@ -267,6 +268,25 @@ class KeypadVisionBase(EncryptedDevice):
             raise OperationError("Credential inventory disconnect failed") from err
         except (TimeoutError, *RETRY_ERRORS, OSError) as err:
             raise OperationError("Credential inventory transport failed") from err
+        finally:
+            self._vision_reading = False
+
+    async def read_vision_history(self) -> dict[str, Any]:
+        """Explicit experimental history snapshot; no polling, storage or notifications."""
+        if self._vision_reading:
+            raise OperationError("Keypad settings or inventory operation in progress")
+        self._vision_reading = True
+        try:
+            async with self._conn.exclusive_read() as acquired:
+                if not acquired:
+                    raise OperationError("Keypad busy")
+                async with asyncio.timeout(20):
+                    snapshot = await read_snapshot(self._exchange)
+            return snapshot
+        except ReadCleanupError as err:
+            raise OperationError("Vision history disconnect failed") from err
+        except (TimeoutError, *RETRY_ERRORS, OSError) as err:
+            raise OperationError("Vision history transport failed") from err
         finally:
             self._vision_reading = False
 
