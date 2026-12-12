@@ -86,6 +86,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwitchbotConfigEntry) ->
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, spec.platforms)
     coordinator.async_start_settings_refresh()
+    coordinator.async_start_vision_history_poll()
     integration = await async_get_integration(hass, DOMAIN)
     await async_ensure_panel(hass, str(integration.version))
 

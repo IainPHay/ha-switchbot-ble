@@ -2,7 +2,8 @@
 
 ``{entry_id: {section: {key: value}}}`` in one store; sections in use:
 "offsets" (sensor corrections), "passcodes" and "cards" (keypad credential
-names and metadata — the keypad itself only knows their index).
+names and metadata — the keypad itself only knows their index), and
+"vision_activity" (recent de-duplication keys for archived keypad events).
 """
 
 from __future__ import annotations

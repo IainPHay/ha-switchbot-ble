@@ -38,10 +38,12 @@ from .const import (
     CONF_KEY_ID,
     CONF_LOCK_NIGHTLATCH,
     CONF_RETRY_COUNT,
+    CONF_VISION_HISTORY_INTERVAL,
     CURTAIN_SPEEDS,
     DEFAULT_CURTAIN_SPEED,
     DEFAULT_LOCK_NIGHTLATCH,
     DEFAULT_RETRY_COUNT,
+    DEFAULT_VISION_HISTORY_INTERVAL,
     DOMAIN,
     OAUTH_CLIENT_ID,
     curtain_speed_option,
@@ -64,12 +66,16 @@ _LOGGER = logging.getLogger(__name__)
 OPTION_DEFAULTS = {
     CONF_LOCK_NIGHTLATCH: DEFAULT_LOCK_NIGHTLATCH,
     CONF_CURTAIN_SPEED: DEFAULT_CURTAIN_SPEED,
+    CONF_VISION_HISTORY_INTERVAL: DEFAULT_VISION_HISTORY_INTERVAL,
 }
 OPTION_SCHEMAS = {
     CONF_LOCK_NIGHTLATCH: bool,
     CONF_CURTAIN_SPEED: selector.SelectSelector(
         selector.SelectSelectorConfig(options=list(CURTAIN_SPEEDS), translation_key="curtain_speed",
                                       mode=selector.SelectSelectorMode.DROPDOWN)
+    ),
+    CONF_VISION_HISTORY_INTERVAL: selector.NumberSelector(
+        selector.NumberSelectorConfig(min=0, max=1440, step=15, mode=selector.NumberSelectorMode.BOX)
     ),
 }
 
@@ -171,7 +177,7 @@ class SwitchbotConfigFlow(config_entry_oauth2_flow.AbstractOAuth2FlowHandler, do
             title=name_from_discovery(self._adv),
             data={**(user_input or {}), CONF_ADDRESS: self._adv.address, CONF_SENSOR_TYPE: spec.type},
             options={CONF_RETRY_COUNT: DEFAULT_RETRY_COUNT}
-            | {k: OPTION_DEFAULTS[k] for k in spec.options if k == CONF_CURTAIN_SPEED},
+            | {k: OPTION_DEFAULTS[k] for k in spec.options if k in OPTION_DEFAULTS},
         )
 
     def _show(self, step_id: str, schema: vol.Schema, errors: dict | None = None,
@@ -415,4 +421,3 @@ class SwitchbotOptionsFlow(OptionsFlow):
                 value = curtain_speed_option(value)
             schema[vol.Optional(key, default=value)] = OPTION_SCHEMAS[key]
         return self.async_show_form(step_id="init", data_schema=vol.Schema(schema))
-

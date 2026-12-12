@@ -13,6 +13,7 @@ from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import UnitOfTime
 
 from ..button import refresh_button
+from ..const import CONF_VISION_HISTORY_INTERVAL
 from ..entity import ButtonDesc, EventDesc
 from ..event import HistoryEvent
 from ..sbble import Model as M
@@ -178,6 +179,8 @@ SPECS = (
         ModelSpec(type_, model, ENTITIES, refresh=read_keypad)
         for model, type_ in ((M.KEYPAD, "keypad"), (M.KEYPAD_TOUCH, "keypad_touch"))
     ),
-    ModelSpec("keypad_vision", M.KEYPAD_VISION, VISION_STANDARD_ENTITIES),
-    ModelSpec("keypad_vision_pro", M.KEYPAD_VISION_PRO, VISION_ENTITIES),
+    ModelSpec("keypad_vision", M.KEYPAD_VISION, VISION_STANDARD_ENTITIES,
+              options=(CONF_VISION_HISTORY_INTERVAL,)),
+    ModelSpec("keypad_vision_pro", M.KEYPAD_VISION_PRO, VISION_ENTITIES,
+              options=(CONF_VISION_HISTORY_INTERVAL,)),
 )

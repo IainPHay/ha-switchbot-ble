@@ -1405,12 +1405,14 @@
                 "data": {
                     "curtain_speed": "Curtain motion mode",
                     "lock_force_nightlatch": "Force Nightlatch operation mode",
-                    "retry_count": "Retry count"
+                    "retry_count": "Retry count",
+                    "vision_history_interval": "Keypad Vision activity polling interval (minutes)"
                 },
                 "data_description": {
                     "curtain_speed": "Motion mode of moves without a speed of their own (Curtain 3 and Curtain Track 4). QuietDrift moves at 27 cm/min; \"Device default\" uses the mode stored in the curtain.",
                     "lock_force_nightlatch": "Force Nightlatch operation mode even if Nightlatch is not detected",
-                    "retry_count": "How many times to retry sending commands to your SwitchBot devices"
+                    "retry_count": "How many times to retry sending commands to your SwitchBot devices",
+                    "vision_history_interval": "Read and archive up to ten recent keypad events at this interval. Set to 0 to disable automatic polling; valid intervals are 15 to 1440 minutes."
                 }
             }
         }

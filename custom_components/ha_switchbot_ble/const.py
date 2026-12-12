@@ -11,9 +11,11 @@ CONF_KEY_ID = "key_id"
 CONF_ENCRYPTION_KEY = "encryption_key"
 CONF_LOCK_NIGHTLATCH = "lock_force_nightlatch"
 CONF_CURTAIN_SPEED = "curtain_speed"
+CONF_VISION_HISTORY_INTERVAL = "vision_history_interval"
 
 DEFAULT_RETRY_COUNT = 3
 DEFAULT_LOCK_NIGHTLATCH = False
+DEFAULT_VISION_HISTORY_INTERVAL = 60
 
 # cover speeds = motion modes. Curtain 3 / Track 4: "default" lets the robot
 # use its stored mode (frame byte FF); QuietDrift moves at 27 cm/min. Roller

@@ -101,6 +101,7 @@ export function modelName(model: string): string {
 
 export interface DeviceEntity {
   entity_id: string;
+  platform?: string;
   domain: string;
   category: "config" | "diagnostic" | null;
   translation_key?: string;
@@ -114,6 +115,7 @@ export function deviceEntities(hass: HomeAssistant, device: SwitchbotDevice): De
     .filter((e) => e.device_id === device.device_id && !e.hidden)
     .map((e) => ({
       entity_id: e.entity_id,
+      platform: e.platform,
       domain: e.entity_id.split(".")[0],
       category: e.entity_category ?? null,
       translation_key: e.translation_key,

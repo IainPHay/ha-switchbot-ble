@@ -7,6 +7,7 @@ import { pageStyles, sharedStyles } from "../styles";
 import type { SwitchbotDevice } from "../types";
 import "./sb-entity-row";
 import "./keypad/sb-keypad-view";
+import { isVision, isVisionSettingsEntity } from "./keypad/vision-settings";
 import "./light/sb-light-card";
 
 const CONTROL_DOMAINS = ["lock", "cover", "light", "fan", "humidifier", "vacuum", "climate", "switch", "button", "select", "number"];
@@ -17,7 +18,9 @@ export class SbDeviceOverview extends SbElement {
   @property({ attribute: false }) device!: SwitchbotDevice;
 
   protected override render() {
-    const all = deviceEntities(this.hass, this.device);
+    const all = deviceEntities(this.hass, this.device).filter(
+      e => !isVision(this.device) || !isVisionSettingsEntity(e),
+    );
     const controls = all.filter((e) => e.category === null && CONTROL_DOMAINS.includes(e.domain));
     const status = all.filter((e) => e.category === null && !CONTROL_DOMAINS.includes(e.domain));
     const diagnostics = all.filter((e) => e.category === "diagnostic");
