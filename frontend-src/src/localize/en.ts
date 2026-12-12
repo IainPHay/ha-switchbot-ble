@@ -63,6 +63,38 @@ export const en = {
     note: "Changes are written to the device over Bluetooth.",
     press: "Press",
   },
+  vision: {
+    writing: "Writing and verifying setting…",
+    schedule_active: "Custom schedule active; use the SwitchBot app",
+    "refresh": "Refresh settings",
+    "battery": "Battery",
+    "firmware": "Firmware",
+    "reading": "Reading settings over Bluetooth…",
+    "complete": "Settings retrieved. Changes are verified on the device.",
+    "not_read": "Settings have not been read since startup. Refresh to retrieve them.",
+    "unavailable": "Settings are unavailable. Check the device or enable its settings diagnostics.",
+    "incomplete": "The last settings read was incomplete. Refresh before making changes.",
+    "last_attempt": "Last read attempt",
+    "recognition": "Facial recognition",
+    "sound": "Sound & language",
+    "backlight": "Backlight",
+    "read_only": "Read only",
+    "enable_control": "Enable the configuration entity in Home Assistant to edit",
+    "refresh_required": "Refresh settings before editing",
+    "not_exposed": "Not exposed",
+    "note": "No automatic settings polling. Only enabled, verified controls can change settings. Unavailable or unverified values are not guessed.",
+    "fields": {
+      "detection_sensitivity": "Recognition sensitivity",
+      "detection_trigger": "Recognition trigger",
+      "deactivation_interval": "Disabling interval",
+      "voice_volume": "Voice volume",
+      "signal_tone_volume": "Signal tone volume",
+      "voice_language": "Voice language",
+      "key_tone": "Key tone",
+      "backlight_mode": "Backlight mode",
+      "backlight_level": "Brightness"
+    }
+  },
   demo: {
     toggle: "Demo",
     banner:

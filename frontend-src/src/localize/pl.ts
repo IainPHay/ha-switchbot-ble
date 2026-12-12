@@ -65,6 +65,38 @@ export const pl: Strings = {
     note: "Zmiany są zapisywane w urządzeniu przez Bluetooth.",
     press: "Naciśnij",
   },
+  vision: {
+    writing: "Zapisywanie i weryfikacja ustawienia…",
+    schedule_active: "Aktywny harmonogram niestandardowy; użyj aplikacji SwitchBot",
+    "refresh": "Odśwież ustawienia",
+    "battery": "Bateria",
+    "firmware": "Oprogramowanie",
+    "reading": "Odczytywanie ustawień przez Bluetooth…",
+    "complete": "Ustawienia odczytane. Zmiany są weryfikowane w urządzeniu.",
+    "not_read": "Ustawienia nie zostały odczytane od uruchomienia. Odśwież, aby je pobrać.",
+    "unavailable": "Ustawienia są niedostępne. Sprawdź urządzenie lub włącz encje diagnostyczne ustawień.",
+    "incomplete": "Ostatni odczyt ustawień był niepełny. Odśwież przed wprowadzeniem zmian.",
+    "last_attempt": "Ostatnia próba odczytu",
+    "recognition": "Rozpoznawanie twarzy",
+    "sound": "Dźwięk i język",
+    "backlight": "Podświetlenie",
+    "read_only": "Tylko odczyt",
+    "enable_control": "Włącz encję konfiguracyjną w Home Assistant, aby edytować",
+    "refresh_required": "Odśwież ustawienia przed edycją",
+    "not_exposed": "Nieudostępnione",
+    "note": "Brak automatycznego odpytywania o ustawienia. Zmiany tylko przez włączone, zweryfikowane encje. Nie zgadujemy niedostępnych ani niezweryfikowanych wartości.",
+    "fields": {
+      "detection_sensitivity": "Czułość rozpoznawania",
+      "detection_trigger": "Wyzwalanie rozpoznawania",
+      "deactivation_interval": "Czas wyłączenia",
+      "voice_volume": "Głośność głosu",
+      "signal_tone_volume": "Głośność sygnałów",
+      "voice_language": "Język komunikatów",
+      "key_tone": "Dźwięk klawiszy",
+      "backlight_mode": "Tryb podświetlenia",
+      "backlight_level": "Jasność"
+    }
+  },
   demo: {
     toggle: "Demo",
     banner:

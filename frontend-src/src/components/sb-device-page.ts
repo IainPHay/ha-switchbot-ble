@@ -23,6 +23,8 @@ import "./lock/sb-lock-calibration";
 import "./cover/sb-cover-calibration";
 import "./sb-history";
 import "./keypad/sb-keypad-view";
+import "./keypad/sb-vision-settings";
+import { isVision } from "./keypad/vision-settings";
 
 export type Section = "overview" | "correction" | "calibration" | "passcodes" | "cards" | "settings" | "history";
 
@@ -45,7 +47,7 @@ export function deviceSections(hass: SbElement["hass"], device: SwitchbotDevice)
   const hasSettings = deviceEntities(hass, device).some(
     (e) => e.category === "config" && ["switch", "select", "number", "time", "button"].includes(e.domain),
   );
-  if (hasSettings) sections.push("settings");
+  if (hasSettings || isVision(device)) sections.push("settings");
   if (["lock", "keypad"].includes(device.kind) && findEntity(hass, device, (e) => e.domain === "event"))
     sections.push("history");
   return sections;
@@ -108,7 +110,9 @@ export class SbDevicePage extends SbElement {
       case "cards":
         return html`<sb-keypad-view .hass=${this.hass} .device=${d} .section=${section}></sb-keypad-view>`;
       case "settings":
-        return html`<sb-entity-settings .hass=${this.hass} .device=${d}></sb-entity-settings>`;
+        return isVision(d)
+          ? html`<sb-vision-settings .hass=${this.hass} .device=${d}></sb-vision-settings>`
+          : html`<sb-entity-settings .hass=${this.hass} .device=${d}></sb-entity-settings>`;
       case "history":
         return html`<sb-history .hass=${this.hass} .device=${d}></sb-history>`;
       default:
