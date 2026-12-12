@@ -129,6 +129,73 @@ try {
   check(!!page.shadowRoot.querySelector("sb-vision-settings"),"settings tab remains available");
   page.device={...dev,model:"keypad",kind:"keypad",entry_id:"legacy",features:{keypad:true}};page.section="credentials";await page.updateComplete;
   check(!page.shadowRoot.querySelector("sb-vision-credentials"),"legacy keypads do not get experimental tab");
+  // Activity is a direct, manual keypad snapshot, not recorder history.
+  const activityCalls = [];
+  const validRow = {timestamp:1797074400,sequence:1,source:"face",type:"unlocked",source_code:6,action_code:0};
+  let activityReply = {records:[validRow],end_reached:true};
+  let activityPending;
+  page.hass={...hass,callWS:async msg=>{
+    activityCalls.push(msg);
+    if(activityPending) return activityPending;
+    if(activityReply instanceof Error) throw activityReply;
+    return activityReply;
+  }};
+  page.device=dev;page.section="activity";
+  const activity=()=>page.shadowRoot.querySelector("sb-vision-activity");
+  const activityReady=async()=>{await page.updateComplete;await activity().updateComplete;};
+  const clickHistory=()=>activity().shadowRoot.querySelector('[data-act="read-history"]').click();
+  const activityText=()=>activity().shadowRoot.textContent;
+  const rows=()=>activity().shadowRoot.querySelectorAll(".record");
+  await activityReady();
+  check(!!activity()&&activityCalls.length===0&&rows().length===0,"Activity route never reads automatically");
+  check(activityText().includes("Interpretation is unverified"),"Activity uncertainty explicit");
+  clickHistory();await activityReady();
+  check(activityCalls.length===1&&activityCalls[0].type==="ha_switchbot_ble/keypad/vision_history"&&activityCalls[0].entry_id==="test","single manual history request");
+  check(rows().length===1&&activityText().includes("Reported unlock")&&activityText().includes("Face")&&activityText().includes("UTC"),"face event is labelled unverified and timestamped");
+  check(activityText().includes("Sequence 1")&&activityText().includes("Source 6")&&activityText().includes("Action 0"),"bounded diagnostic codes visible");
+  activityReply={records:[{...validRow,source:"unknown",type:"unknown",source_code:99}],end_reached:true};
+  clickHistory();await activityReady();
+  check(activityText().includes("Unknown event")&&activityText().includes("Unknown source"),"unknown codes not inferred");
+  activityReply={records:[],end_reached:true};clickHistory();await activityReady();
+  check(rows().length===0&&activityText().includes("returned no records"),"empty response distinguished from not read");
+  activityReply={records:Array.from({length:10},(_,i)=>({...validRow,sequence:i})),end_reached:false};
+  clickHistory();await activityReady();
+  check(rows().length===10&&activityText().includes("older records may exist"),"bounded snapshot labelled");
+  for(const malformed of [
+    {records:[validRow,validRow],end_reached:true},
+    {records:[{...validRow,timestamp:0}],end_reached:true},
+    {records:[{...validRow,source_code:256}],end_reached:true},
+    {records:[{...validRow,type:"invented"}],end_reached:true},
+    {records:[validRow],end_reached:false},
+    {records:Array(11).fill(validRow),end_reached:true},
+    null
+  ]){
+    activityReply=malformed;clickHistory();await activityReady();
+    check(rows().length===0&&activityText().includes("Invalid history response"),"malformed history rejected");
+  }
+  activityReply=new Error("Keypad busy");clickHistory();await activityReady();
+  check(rows().length===0&&activityText().includes("Keypad busy"),"history error clears stale results");
+  let finish;
+  activityPending=new Promise(resolve=>{finish=resolve;});
+  clickHistory();await activityReady();
+  const n=activityCalls.length;
+  clickHistory();await activityReady();
+  check(activityCalls.length===n&&activity().shadowRoot.querySelector('[data-act="read-history"]').disabled,"busy history suppresses repeated reads");
+  page.device={...dev,entry_id:"new-vision",device_id:"new-vision"};await activityReady();
+  finish({records:[validRow],end_reached:true});await activityReady();activityPending=undefined;
+  check(rows().length===0&&activityText().includes("No history retrieved"),"history result isolated across devices");
+  page.device={...dev,available:false};await activityReady();
+  check(activity().shadowRoot.querySelector('[data-act="read-history"]').disabled,"unavailable device cannot read");
+  page.device={...dev,model:"keypad",kind:"keypad",entry_id:"legacy",features:{keypad:true}};await page.updateComplete;
+  check(!activity(),"legacy keypad cannot access experimental activity");
+  page.device={...dev,model:"Keypad Vision Pro",entry_id:"pro",device_id:"pro"};await activityReady();
+  check(!!activity(),"Pro research route supported");
+  page.hass={...page.hass,language:"pl"};await activityReady();
+  check(activityText().includes("Aktywność klawiatury"),"Activity Polish translation");
+  page.hass={...page.hass,language:"en"};await activityReady();
+  activityReply={records:[{...validRow,credential_id:123,raw:"secret-test-marker"}],end_reached:true};
+  clickHistory();await activityReady();
+  check(!activityText().includes("secret-test-marker")&&!activityText().includes("#123"),"unexpected private fields not rendered");
   out.textContent="PASS: "+checks.join(" | ");
 } catch (err) {out.textContent="FAIL: "+err.message+" | "+checks.join(" | ");}
 </script>"""

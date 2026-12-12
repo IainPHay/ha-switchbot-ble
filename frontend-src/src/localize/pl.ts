@@ -41,6 +41,7 @@ export const pl: Strings = {
   },
   sections: {
     credentials: "Poświadczenia",
+    activity: "Aktywność",
     overview: "Przegląd",
     correction: "Kalibracja",
     calibration: "Kalibracja",
@@ -65,6 +66,30 @@ export const pl: Strings = {
     none: "To urządzenie nie ma ustawień w Home Assistant.",
     note: "Zmiany są zapisywane w urządzeniu przez Bluetooth.",
     press: "Naciśnij",
+  },
+  vision_activity: {
+    title: "Aktywność klawiatury",
+    read: "Odczytaj historię",
+    experimental: "Eksperymentalny ręczny odczyt: do dziesięciu wpisów z klawiatury. Brak automatycznego odczytu.",
+    disclaimer: "Interpretacja nie została zweryfikowana na Vision. Zdarzenie klawiatury nie potwierdza ruchu zamka ani tożsamości osoby. Czas urządzenia w UTC.",
+    not_read: "Nie odczytano historii.",
+    reading: "Odczytywanie historii…",
+    failed: "Odczyt nie powiódł się. Brak zachowanych wpisów.",
+    invalid: "Nieprawidłowa odpowiedź historii",
+    empty: "Klawiatura nie zwróciła wpisów.",
+    end: "Odczytano {n} wpisów; koniec zwróconej historii.",
+    limit: "Odczytano {n} ostatnich wpisów; mogą istnieć starsze.",
+    codes: "Sekwencja {sequence} · Źródło {source} · Akcja {action}",
+    sources: {
+      passcode: "PIN", nfc: "NFC", fingerprint: "Odcisk palca", lock_button: "Przycisk klawiatury",
+      alarm: "Alarm", face: "Twarz", doorbell: "Dzwonek", palm_vein: "Dłoń", unknown: "Nieznane źródło",
+    } as Record<string, string>,
+    events: {
+      unlocked: "Zgłoszone odblokowanie", unlock_failed: "Zgłoszony błąd odblokowania", verification_failed: "Zgłoszony błąd weryfikacji",
+      expired_credential: "Zgłoszone wygasłe poświadczenie", locked: "Zgłoszone zablokowanie", lock_failed: "Zgłoszony błąd blokowania",
+      low_battery: "Niski poziom baterii", locked_out: "Blokada", tamper: "Sabotaż", doorbell: "Dzwonek",
+      doorbell_scene: "Scena dzwonka", unknown: "Nieznane zdarzenie",
+    } as Record<string, string>,
   },
   vision_inventory: {
     partial: "Odczytano część liczników. Odpowiedź nie zawiera liczby twarzy.",

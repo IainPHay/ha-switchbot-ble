@@ -39,6 +39,7 @@ export const en = {
   },
   sections: {
     credentials: "Credentials",
+    activity: "Activity",
     overview: "Overview",
     correction: "Calibration",
     calibration: "Calibration",
@@ -63,6 +64,30 @@ export const en = {
     none: "This device has no settings in Home Assistant.",
     note: "Changes are written to the device over Bluetooth.",
     press: "Press",
+  },
+  vision_activity: {
+    title: "Keypad activity",
+    read: "Read history",
+    experimental: "Experimental manual history read: up to ten records directly from the keypad. Nothing is read automatically.",
+    disclaimer: "Interpretation is unverified on Vision. A keypad event is not proof of physical lock movement or a person's identity. Times are device-reported UTC.",
+    not_read: "No history retrieved.",
+    reading: "Reading keypad history…",
+    failed: "History read failed. No records retained.",
+    invalid: "Invalid history response",
+    empty: "The keypad returned no records.",
+    end: "{n} records retrieved; end of returned history reached.",
+    limit: "{n} recent records retrieved; older records may exist.",
+    codes: "Sequence {sequence} · Source {source} · Action {action}",
+    sources: {
+      passcode: "PIN", nfc: "NFC", fingerprint: "Fingerprint", lock_button: "Keypad button",
+      alarm: "Alarm", face: "Face", doorbell: "Doorbell", palm_vein: "Palm", unknown: "Unknown source",
+    } as Record<string, string>,
+    events: {
+      unlocked: "Reported unlock", unlock_failed: "Reported unlock failure", verification_failed: "Reported verification failure",
+      expired_credential: "Reported expired credential", locked: "Reported lock", lock_failed: "Reported lock failure",
+      low_battery: "Low battery", locked_out: "Lockout", tamper: "Tamper", doorbell: "Doorbell",
+      doorbell_scene: "Doorbell scene", unknown: "Unknown event",
+    } as Record<string, string>,
   },
   vision_inventory: {
     partial: "Partial inventory retrieved. This reply does not contain a face count.",
