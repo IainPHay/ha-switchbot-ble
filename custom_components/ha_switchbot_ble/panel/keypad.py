@@ -20,6 +20,7 @@ import voluptuous as vol
 
 from ..entity import ButtonDesc
 from ..sbble.devices.keypads.keypad_base import KeypadBase
+from ..sbble.devices.keypads.keypad_vision_base import KeypadVisionBase
 from ..storage import entry_store
 from . import WS, entry_command, loaded_entries, notify, subscribe_entries
 
@@ -194,4 +195,14 @@ async def ws_op(hass: HomeAssistant, entry: ConfigEntry, msg: dict) -> dict:
     return {"result": result, "keypad": _payload(hass, entry)}
 
 
-COMMANDS = (ws_subscribe, ws_op)
+def is_vision(entry: ConfigEntry) -> bool:
+    return isinstance(entry.runtime_data.device, KeypadVisionBase)
+
+
+@entry_command("keypad/vision_counts", {}, is_vision)
+async def ws_vision_counts(hass: HomeAssistant, entry: ConfigEntry, msg: dict) -> dict:
+    """Admin-only manual inventory; return counts, never slots or identities."""
+    return {"counts": await entry.runtime_data.device.read_vision_credential_counts()}
+
+
+COMMANDS = (ws_subscribe, ws_op, ws_vision_counts)

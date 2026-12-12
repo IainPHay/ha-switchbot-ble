@@ -38,6 +38,7 @@ export const en = {
     },
   },
   sections: {
+    credentials: "Credentials",
     overview: "Overview",
     correction: "Calibration",
     calibration: "Calibration",
@@ -62,6 +63,25 @@ export const en = {
     none: "This device has no settings in Home Assistant.",
     note: "Changes are written to the device over Bluetooth.",
     press: "Press",
+  },
+  vision_inventory: {
+    "title": "Credential inventory",
+    "read": "Read counts",
+    "experimental": "Experimental read-only inventory. Count layout still needs physical verification on this integration.",
+    "reading": "Reading credential counts…",
+    "complete": "Counts retrieved for this read only.",
+    "not_read": "No counts retrieved. Nothing is read automatically.",
+    "invalid": "Invalid credential count response",
+    "people": "People & credentials",
+    "no_names": "Counts do not identify people, credential slots or individual expiry dates. Existing credentials cannot be safely inferred from counts.",
+    "next": "Enrolment, named credential management and activity identification are not available in this prototype.",
+    "kinds": {
+      "pin": "PIN codes",
+      "nfc": "NFC cards",
+      "fingerprint": "Fingerprints",
+      "face": "Faces",
+      "palm": "Palm veins"
+    }
   },
   vision: {
     writing: "Writing and verifying setting…",

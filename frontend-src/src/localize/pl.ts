@@ -40,6 +40,7 @@ export const pl: Strings = {
     },
   },
   sections: {
+    credentials: "Poświadczenia",
     overview: "Przegląd",
     correction: "Kalibracja",
     calibration: "Kalibracja",
@@ -64,6 +65,25 @@ export const pl: Strings = {
     none: "To urządzenie nie ma ustawień w Home Assistant.",
     note: "Zmiany są zapisywane w urządzeniu przez Bluetooth.",
     press: "Naciśnij",
+  },
+  vision_inventory: {
+    "title": "Liczba poświadczeń",
+    "read": "Odczytaj liczniki",
+    "experimental": "Eksperymentalny odczyt liczników. Format odpowiedzi wymaga weryfikacji na urządzeniu z tą integracją.",
+    "reading": "Odczytywanie liczników…",
+    "complete": "Odczytano liczniki dla tej próby.",
+    "not_read": "Nie odczytano liczników. Brak automatycznego odczytu.",
+    "invalid": "Nieprawidłowa odpowiedź liczników",
+    "people": "Osoby i poświadczenia",
+    "no_names": "Liczniki nie identyfikują osób, pozycji ani dat ważności. Nie można bezpiecznie wywnioskować istniejących poświadczeń z liczników.",
+    "next": "Rejestracja, zarządzanie nazwanymi poświadczeniami i identyfikacja aktywności nie są dostępne w tym prototypie.",
+    "kinds": {
+      "pin": "Kody PIN",
+      "nfc": "Karty NFC",
+      "fingerprint": "Odciski palców",
+      "face": "Twarze",
+      "palm": "Żyły dłoni"
+    }
   },
   vision: {
     writing: "Zapisywanie i weryfikacja ustawienia…",

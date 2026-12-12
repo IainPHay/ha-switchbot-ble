@@ -1,5 +1,6 @@
 import { css, html, nothing } from "lit";
 import { property } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import {
   mdiCardAccountDetailsOutline,
   mdiCogOutline,
@@ -24,9 +25,10 @@ import "./cover/sb-cover-calibration";
 import "./sb-history";
 import "./keypad/sb-keypad-view";
 import "./keypad/sb-vision-settings";
+import "./keypad/sb-vision-credentials";
 import { isVision } from "./keypad/vision-settings";
 
-export type Section = "overview" | "correction" | "calibration" | "passcodes" | "cards" | "settings" | "history";
+export type Section = "overview" | "correction" | "calibration" | "passcodes" | "cards" | "settings" | "credentials" | "history";
 
 export const SECTION_ICONS: Record<Section, string> = {
   overview: mdiInformationOutline,
@@ -34,6 +36,7 @@ export const SECTION_ICONS: Record<Section, string> = {
   calibration: mdiTune,
   passcodes: mdiFormTextboxPassword,
   cards: mdiCardAccountDetailsOutline,
+  credentials: mdiCardAccountDetailsOutline,
   settings: mdiCogOutline,
   history: mdiHistory,
 };
@@ -48,6 +51,7 @@ export function deviceSections(hass: SbElement["hass"], device: SwitchbotDevice)
     (e) => e.category === "config" && ["switch", "select", "number", "time", "button"].includes(e.domain),
   );
   if (hasSettings || isVision(device)) sections.push("settings");
+  if (isVision(device)) sections.push("credentials");
   if (["lock", "keypad"].includes(device.kind) && findEntity(hass, device, (e) => e.domain === "event"))
     sections.push("history");
   return sections;
@@ -111,8 +115,10 @@ export class SbDevicePage extends SbElement {
         return html`<sb-keypad-view .hass=${this.hass} .device=${d} .section=${section}></sb-keypad-view>`;
       case "settings":
         return isVision(d)
-          ? html`<sb-vision-settings .hass=${this.hass} .device=${d}></sb-vision-settings>`
+          ? keyed(d.entry_id, html`<sb-vision-settings .hass=${this.hass} .device=${d}></sb-vision-settings>`)
           : html`<sb-entity-settings .hass=${this.hass} .device=${d}></sb-entity-settings>`;
+      case "credentials":
+        return keyed(d.entry_id, html`<sb-vision-credentials .hass=${this.hass} .device=${d}></sb-vision-credentials>`);
       case "history":
         return html`<sb-history .hass=${this.hass} .device=${d}></sb-history>`;
       default:

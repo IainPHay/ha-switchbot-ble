@@ -22,6 +22,7 @@ from ...core.const import Model
 from ...core.device import EncryptedDevice
 from ...core.errors import OperationError
 from .keypad_base import PASSCODE, PASSCODE_RE, packets
+from .keypad_vision_counts import COUNT_COMMAND, decode_counts
 from .keypad_vision_detection import (
     OPTIONS as DETECTION_OPTIONS,
     DetectionAttempt,
@@ -248,6 +249,26 @@ class KeypadVisionBase(EncryptedDevice):
                 }
             self._vision_reading = False
             self.notify()
+
+    async def read_vision_credential_counts(self) -> dict[str, int]:
+        """One explicit, bounded encrypted read; no storage or credential writes."""
+        if self._vision_reading:
+            raise OperationError("Keypad settings or inventory operation in progress")
+        self._vision_reading = True
+        try:
+            async with self._conn.exclusive_read() as acquired:
+                if not acquired:
+                    raise OperationError("Keypad busy")
+                async with asyncio.timeout(15):
+                    counts = decode_counts(self.model, await self._exchange(COUNT_COMMAND))
+            # Return only after successful disconnect. Do not alter settings data.
+            return counts
+        except ReadCleanupError as err:
+            raise OperationError("Credential inventory disconnect failed") from err
+        except (TimeoutError, *RETRY_ERRORS, OSError) as err:
+            raise OperationError("Credential inventory transport failed") from err
+        finally:
+            self._vision_reading = False
 
     async def read_basic_info(self) -> dict[str, Any]:
         r = await self.command("5702", "reading basic info", min_length=15)
