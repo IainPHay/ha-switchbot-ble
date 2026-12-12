@@ -25,7 +25,10 @@ def decode_counts(model: Model, reply: bytes) -> dict[str, int]:
         raise OperationError("Keypad busy")
     pro = model is Model.KEYPAD_VISION_PRO
     if len(reply) < (8 if pro else 7) or reply[0] != 1:
-        raise OperationError("Invalid credential count response")
+        status = f"0x{reply[0]:02X}" if reply else "missing"
+        raise OperationError(
+            f"Invalid credential count response (status={status}, length={len(reply)})"
+        )
     # Standard Vision has no palm recognition. Do not interpret a nonzero
     # reported palm field on it as a supported feature.
     if not pro and len(reply) >= 8 and reply[7] != 0:

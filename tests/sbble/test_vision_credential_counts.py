@@ -147,3 +147,17 @@ def test_cancelled_read_releases_transport():
         assert not device._vision_reading
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(("model", "reply", "status", "length"), [
+    (STANDARD, b"", "missing", 0),
+    (STANDARD, bytes([1, 2, 3, 4, 5, 6]), "0x01", 6),
+    (STANDARD, bytes([2, 21, 22, 23, 24, 25, 26]), "0x02", 7),
+    (PRO, REPLY[:7], "0x01", 7),
+])
+def test_invalid_count_diagnostics_are_bounded(model, reply, status, length):
+    with pytest.raises(OperationError) as exc:
+        decode_counts(model, reply)
+    assert str(exc.value) == (
+        f"Invalid credential count response (status={status}, length={length})"
+    )
