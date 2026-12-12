@@ -95,6 +95,13 @@ try {
   read();await ready();
   check(wsCalls.length===1&&wsCalls[0].type==="ha_switchbot_ble/keypad/vision_counts"&&wsCalls[0].entry_id==="test","single explicit inventory call");
   check(count("nfc")==="0"&&count("face")==="4","zero preserved and counts shown");
+  reply={counts:{pin:2,nfc:0,fingerprint:3}};
+  read();await ready();
+  check(count("face")==="—"&&count("pin")==="2"&&count("nfc")==="0","short Standard reply preserves known counts");
+  check(inventory().shadowRoot.querySelector('[role="status"]').textContent.includes("Partial inventory"),"partial inventory explicitly labelled");
+  reply={counts:{pin:2,nfc:0,fingerprint:3,face:null}};
+  read();await ready();
+  check(count("pin")==="—"&&!!inventory().shadowRoot.querySelector('[role="alert"]'),"null face rejected");
   reply={counts:{pin:2,nfc:255,fingerprint:3,face:4}};
   read();await ready();
   check(count("face")==="—"&&!!inventory().shadowRoot.querySelector('[role="alert"]'),"invalid response clears all counts");
@@ -107,6 +114,10 @@ try {
   check(count("face")==="—"&&inventory().shadowRoot.querySelectorAll("[data-kind]").length===5,"new device starts unknown; Pro palm supported");
   read();await ready();
   check(count("palm")==="5"&&wsCalls.at(-1).entry_id==="pro","Pro reads own inventory");
+  reply={counts:{pin:2,nfc:0,fingerprint:3,palm:5}};
+  read();await ready();
+  check(count("pin")==="—"&&!!inventory().shadowRoot.querySelector('[role="alert"]'),"Pro missing face rejected");
+  reply={counts:{pin:2,nfc:0,fingerprint:3,face:4,palm:5}};
   let release;
   pending=new Promise(resolve=>{release=resolve;});
   read();await ready();

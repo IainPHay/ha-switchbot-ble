@@ -24,7 +24,7 @@ def decode_counts(model: Model, reply: bytes) -> dict[str, int]:
     if reply[:1] == b"\x09":
         raise OperationError("Keypad busy")
     pro = model is Model.KEYPAD_VISION_PRO
-    if len(reply) < (8 if pro else 7) or reply[0] != 1:
+    if len(reply) < (8 if pro else 6) or reply[0] != 1:
         status = f"0x{reply[0]:02X}" if reply else "missing"
         raise OperationError(
             f"Invalid credential count response (status={status}, length={len(reply)})"
@@ -33,7 +33,12 @@ def decode_counts(model: Model, reply: bytes) -> dict[str, int]:
     # reported palm field on it as a supported feature.
     if not pro and len(reply) >= 8 and reply[7] != 0:
         raise OperationError("Unverified standard Vision count layout")
-    values = {"pin": reply[1], "nfc": reply[2], "fingerprint": reply[3], "face": reply[6]}
+    # Standard Vision V28.48 returned success with six bytes in the
+    # physical trial. The reference accepts this common prefix. The
+    # face count is absent, not zero; retain it only if actually supplied.
+    values = {"pin": reply[1], "nfc": reply[2], "fingerprint": reply[3]}
+    if len(reply) >= 7:
+        values["face"] = reply[6]
     if pro:
         values["palm"] = reply[7]
     # Official capacity is at most 100 per kind. Reject corrupt counters

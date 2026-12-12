@@ -37,7 +37,7 @@ def test_pro_counts():
 
 @pytest.mark.parametrize(("model", "reply"), [
     (STANDARD, b""), (STANDARD, b"\x09"), (STANDARD, b"\x04"),
-    (STANDARD, b"\x05"), (STANDARD, REPLY[:6]), (PRO, REPLY[:7]),
+    (STANDARD, b"\x05"), (STANDARD, REPLY[:5]), (PRO, REPLY[:7]),
     (STANDARD, b"\x02" + REPLY[1:]),
     (STANDARD, REPLY[:2] + b"\xff" + REPLY[3:]),
     (STANDARD, REPLY[:7] + b"\x01"),
@@ -151,7 +151,7 @@ def test_cancelled_read_releases_transport():
 
 @pytest.mark.parametrize(("model", "reply", "status", "length"), [
     (STANDARD, b"", "missing", 0),
-    (STANDARD, bytes([1, 2, 3, 4, 5, 6]), "0x01", 6),
+    (STANDARD, bytes([1, 2, 3, 4, 5]), "0x01", 5),
     (STANDARD, bytes([2, 21, 22, 23, 24, 25, 26]), "0x02", 7),
     (PRO, REPLY[:7], "0x01", 7),
 ])
@@ -161,3 +161,34 @@ def test_invalid_count_diagnostics_are_bounded(model, reply, status, length):
     assert str(exc.value) == (
         f"Invalid credential count response (status={status}, length={length})"
     )
+
+
+def test_standard_short_reply_does_not_invent_faces():
+    assert decode_counts(STANDARD, REPLY[:6]) == {
+        "pin": 2, "nfc": 0, "fingerprint": 3,
+    }
+
+
+def test_short_standard_reply_over_encrypted_transport():
+    async def run():
+        device = device_for()
+        seen = []
+
+        def respond(command):
+            seen.append(command)
+            return REPLY[:6]
+
+        client = FakeClient(respond, True)
+        with _connect([client]):
+            counts = await device.read_vision_credential_counts()
+        assert counts == {"pin": 2, "nfc": 0, "fingerprint": 3}
+        assert seen == [COUNT_COMMAND]
+        assert not client.is_connected
+        assert not device._vision_reading
+
+    asyncio.run(run())
+
+
+def test_short_reply_still_rejects_corrupt_counter():
+    with pytest.raises(OperationError, match="outside supported range"):
+        decode_counts(STANDARD, bytes([1, 2, 255, 3, 0, 0]))

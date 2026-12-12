@@ -67,6 +67,8 @@ export const pl: Strings = {
     press: "Naciśnij",
   },
   vision_inventory: {
+    partial: "Odczytano część liczników. Odpowiedź nie zawiera liczby twarzy.",
+    not_reported: "Brak danych",
     "title": "Liczba poświadczeń",
     "read": "Odczytaj liczniki",
     "experimental": "Eksperymentalny odczyt liczników. Format odpowiedzi wymaga weryfikacji na urządzeniu z tą integracją.",

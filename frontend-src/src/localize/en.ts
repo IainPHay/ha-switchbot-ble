@@ -65,6 +65,8 @@ export const en = {
     press: "Press",
   },
   vision_inventory: {
+    partial: "Partial inventory retrieved. This reply does not contain a face count.",
+    not_reported: "Not reported",
     "title": "Credential inventory",
     "read": "Read counts",
     "experimental": "Experimental read-only inventory. Count layout still needs physical verification on this integration.",
