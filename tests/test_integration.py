@@ -391,7 +391,9 @@ def test_vision_catalog_matches_family_conventions() -> None:
         assert refresh.uid.format(key=refresh.key, channel=None).endswith("-refresh_settings")
 
     standard_sensors = {item.key for item in standard.items(Platform.SENSOR)}
-    assert {"backlight_mode", "sound_enabled", "voice_language"} <= standard_sensors
+    assert {"backlight_mode", "backlight_level", "voice_language"} <= standard_sensors
+    for spec in (standard, pro):
+        assert "sound_enabled" in {item.key for item in spec.items(Platform.BINARY_SENSOR)}
     assert not {"voice_volume", "signal_tone_volume", "detection_sensitivity",
                 "detection_trigger", "deactivation_interval"} & standard_sensors
     pro_sensors = {item.key for item in pro.items(Platform.SENSOR)}

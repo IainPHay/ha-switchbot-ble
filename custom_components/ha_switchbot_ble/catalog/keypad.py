@@ -19,13 +19,13 @@ from ..sbble import Model as M
 from ..sbble.devices.keypads.keypad_base import BACKLIGHT_MODES, LOCK_BUTTON_MODES, KeypadBase
 from ..sbble.devices.keypads.keypad_history import KEYPAD_EVENT_TYPES
 from ..sbble.devices.keypads.keypad_vision_base import (
-    VISION_DETECTION_OPTIONS, VISION_VOLUME_LEVELS,
+    VISION_DETECTION_OPTIONS,
+    VISION_VOLUME_LEVELS,
 )
 from ..storage import entry_store
 from .base import (
     CONFIG,
     ModelSpec,
-    always,
     binary,
     charging,
     diag,
