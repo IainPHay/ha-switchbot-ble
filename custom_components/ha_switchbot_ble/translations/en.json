@@ -110,9 +110,6 @@
     },
     "entity": {
         "binary_sensor": {
-            "vision_key_tone": {
-                "name": "Key tone"
-            },
             "calibration": {
                 "name": "Calibration"
             },
@@ -280,6 +277,9 @@
             },
             "timer_running": {
                 "name": "Timer running"
+            },
+            "sound_enabled": {
+                "name": "Sound"
             }
         },
         "button": {
@@ -697,49 +697,6 @@
             }
         },
         "select": {
-            "vision_detection_sensitivity_control": {
-                "name": "Recognition sensitivity control",
-                "state": {
-                    "low": "Low",
-                    "medium": "Medium",
-                    "high": "High"
-                }
-            },
-            "vision_detection_trigger_control": {
-                "name": "Recognition trigger control",
-                "state": {
-                    "auto": "Auto",
-                    "manual": "Manual"
-                }
-            },
-            "vision_deactivation_interval_control": {
-                "name": "Disabling interval control",
-                "state": {
-                    "0": "0 seconds",
-                    "5": "5 seconds",
-                    "15": "15 seconds",
-                    "30": "30 seconds",
-                    "60": "60 seconds"
-                }
-            },
-            "vision_voice_volume_control": {
-                "name": "Voice volume control",
-                "state": {
-                    "mute": "Mute",
-                    "low": "Low",
-                    "medium": "Medium",
-                    "high": "High"
-                }
-            },
-            "vision_signal_tone_volume_control": {
-                "name": "Signal tone volume control",
-                "state": {
-                    "mute": "Mute",
-                    "low": "Low",
-                    "medium": "Medium",
-                    "high": "High"
-                }
-            },
             "night_light": {
                 "name": "Night light",
                 "state": {
@@ -900,21 +857,8 @@
                     "flow": "Flow",
                     "energy": "Energy"
                 }
-            }
-        },
-        "sensor": {
-            "vision_backlight_mode": {
-                "name": "Backlight mode",
-                "state": {
-                    "off": "Off",
-                    "auto": "Auto",
-                    "on": "On"
-                }
             },
-            "vision_backlight_level": {
-                "name": "Backlight brightness"
-            },
-            "vision_detection_sensitivity": {
+            "detection_sensitivity": {
                 "name": "Detection sensitivity",
                 "state": {
                     "low": "Low",
@@ -922,7 +866,7 @@
                     "high": "High"
                 }
             },
-            "vision_detection_trigger": {
+            "detection_trigger": {
                 "name": "Detection trigger",
                 "state": {
                     "auto": "Auto",
@@ -930,10 +874,17 @@
                     "schedule": "Schedule"
                 }
             },
-            "vision_deactivation_interval": {
-                "name": "Deactivation interval"
+            "deactivation_interval": {
+                "name": "Deactivation interval",
+                "state": {
+                    "0": "0 seconds",
+                    "5": "5 seconds",
+                    "15": "15 seconds",
+                    "30": "30 seconds",
+                    "60": "60 seconds"
+                }
             },
-            "vision_voice_volume": {
+            "voice_volume": {
                 "name": "Voice volume",
                 "state": {
                     "mute": "Mute",
@@ -942,7 +893,7 @@
                     "high": "High"
                 }
             },
-            "vision_signal_tone_volume": {
+            "signal_tone_volume": {
                 "name": "Signal tone volume",
                 "state": {
                     "mute": "Mute",
@@ -950,32 +901,9 @@
                     "medium": "Medium",
                     "high": "High"
                 }
-            },
-            "vision_voice_language": {
-                "name": "Voice language",
-                "state": {
-                    "english": "English",
-                    "german": "German"
-                }
-            },
-            "vision_settings_status": {
-                "name": "Settings refresh status",
-                "state": {
-                    "not_read": "Not yet read",
-                    "reading": "Reading",
-                    "complete": "Complete",
-                    "partial": "Partial",
-                    "busy": "Busy",
-                    "invalid_response": "Invalid response",
-                    "timeout": "Timed out",
-                    "transport_error": "Transport error",
-                    "cleanup_failed": "Disconnect failed",
-                    "cancelled": "Cancelled"
-                }
-            },
-            "vision_settings_last_attempt": {
-                "name": "Last settings read attempt"
-            },
+            }
+        },
+        "sensor": {
             "aqi_quality_level": {
                 "name": "Air quality level",
                 "state": {
@@ -1245,6 +1173,66 @@
             },
             "usage_month_energy": {
                 "name": "Energy (month)"
+            },
+            "backlight_mode": {
+                "name": "Backlight",
+                "state": {
+                    "off": "Off",
+                    "auto": "Automatic",
+                    "on": "Always on"
+                }
+            },
+            "backlight_level": {
+                "name": "Backlight brightness"
+            },
+            "sound_enabled": {
+                "name": "Sound"
+            },
+            "detection_sensitivity": {
+                "name": "Detection sensitivity",
+                "state": {
+                    "low": "Low",
+                    "medium": "Medium",
+                    "high": "High"
+                }
+            },
+            "detection_trigger": {
+                "name": "Detection trigger",
+                "state": {
+                    "auto": "Auto",
+                    "manual": "Manual",
+                    "schedule": "Schedule"
+                }
+            },
+            "deactivation_interval": {
+                "name": "Deactivation interval"
+            },
+            "voice_volume": {
+                "name": "Voice volume",
+                "state": {
+                    "mute": "Mute",
+                    "low": "Low",
+                    "medium": "Medium",
+                    "high": "High"
+                }
+            },
+            "signal_tone_volume": {
+                "name": "Signal tone volume",
+                "state": {
+                    "mute": "Mute",
+                    "low": "Low",
+                    "medium": "Medium",
+                    "high": "High"
+                }
+            },
+            "voice_language": {
+                "name": "Voice language",
+                "state": {
+                    "english": "English",
+                    "german": "German",
+                    "french": "French",
+                    "italian": "Italian"
+                }
             }
         },
         "switch": {

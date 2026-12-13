@@ -153,6 +153,8 @@ def test_panel_device_kinds_and_features() -> None:
         _entry("lock16", "lock", {"status": None}),
         _entry("lock17", "lock_lite", {"status": None}),
         _entry("lock18", "lock_vision", {"status": None}),
+        _entry("vis19", "keypad_vision", {"battery": 80}),
+        _entry("pro20", "keypad_vision_pro", {"battery": 80}),
     ]
     hass = MagicMock()
     hass.config_entries.async_entries.return_value = entries
@@ -172,6 +174,7 @@ def test_panel_device_kinds_and_features() -> None:
         "humi09": "appliance", "cont10": "sensor", "curt11": "cover", "roll12": "cover",
         "blnd13": "cover", "trk414": "cover", "gara15": "switch",
         "lock16": "lock", "lock17": "lock", "lock18": "other",  # Lock Vision: no wizard
+        "vis19": "sensor", "pro20": "sensor",
     }
     calibratable = {k for k, d in by_id.items() if d["features"]["cover_calibration"]}
     assert calibratable == {"curt11", "roll12", "blnd13", "trk414"}  # not the first Curtain
@@ -367,3 +370,32 @@ def test_operation_error_with_key_gets_its_own_translation() -> None:
     for lang in ("en", "pl"):
         exceptions = json.loads((root / f"{lang}.json").read_text())["exceptions"]
         assert exceptions["half_lock_from_full_lock"]["message"]
+
+def test_vision_catalog_matches_family_conventions() -> None:
+    from homeassistant.const import Platform
+
+    standard = BY_MODEL[M.KEYPAD_VISION]
+    pro = BY_MODEL[M.KEYPAD_VISION_PRO]
+    assert standard.refresh is not None and pro.refresh is not None
+    assert {item.key for item in standard.items(Platform.SELECT)} == {
+        "voice_volume", "signal_tone_volume", "detection_sensitivity",
+        "detection_trigger", "deactivation_interval",
+    }
+    assert not pro.items(Platform.SELECT)
+    assert not pro.items(Platform.SWITCH)
+    assert not pro.items(Platform.NUMBER)
+
+    for spec in (standard, pro):
+        refresh = next(item for item in spec.items(Platform.BUTTON)
+                       if item.key == "refresh_settings")
+        assert refresh.uid.format(key=refresh.key, channel=None).endswith("-refresh_settings")
+
+    standard_sensors = {item.key for item in standard.items(Platform.SENSOR)}
+    assert {"backlight_mode", "sound_enabled", "voice_language"} <= standard_sensors
+    assert not {"voice_volume", "signal_tone_volume", "detection_sensitivity",
+                "detection_trigger", "deactivation_interval"} & standard_sensors
+    pro_sensors = {item.key for item in pro.items(Platform.SENSOR)}
+    assert {"voice_volume", "signal_tone_volume", "detection_sensitivity",
+            "detection_trigger", "deactivation_interval"} <= pro_sensors
+    assert all(not item.entity_registry_enabled_default for item in pro.entities
+               if item.platform != Platform.BUTTON)

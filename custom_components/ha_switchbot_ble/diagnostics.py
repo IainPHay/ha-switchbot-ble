@@ -10,7 +10,6 @@ from homeassistant.core import HomeAssistant
 
 from .const import CONF_ENCRYPTION_KEY, CONF_KEY_ID
 from .coordinator import SwitchbotConfigEntry
-from .sbble.devices.keypads.keypad_vision_base import KeypadVisionBase
 
 
 async def async_get_config_entry_diagnostics(
@@ -23,8 +22,4 @@ async def async_get_config_entry_diagnostics(
             hass, coordinator.ble_device.address, connectable=coordinator.connectable
         ),
     }
-    if isinstance(coordinator.device, KeypadVisionBase):
-        result["vision_settings_read"] = coordinator.device.vision_read_report
-        result["vision_volume_write"] = coordinator.device.vision_volume_report
-        result["vision_detection_write"] = coordinator.device.vision_detection_report
     return result
