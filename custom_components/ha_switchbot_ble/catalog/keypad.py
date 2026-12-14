@@ -8,11 +8,9 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from homeassistant.components.binary_sensor import BinarySensorDeviceClass as B
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import UnitOfTime
 
-from ..button import refresh_button
 from ..entity import ButtonDesc, EventDesc
 from ..event import HistoryEvent
 from ..sbble import Model as M
@@ -26,8 +24,8 @@ from ..storage import entry_store
 from .base import (
     CONFIG,
     ModelSpec,
+    always,
     binary,
-    charging,
     diag,
     dynamic,
     enum,
@@ -45,9 +43,6 @@ STATUS_BINARY_SENSORS = keyed(
     problem("passcode_locked_out", cat=None, on=False),
     problem("nfc_locked_out", cat=None, on=False),
     problem("fingerprint_locked_out", cat=None, on=False),
-    binary("tamper_alarm", B.TAMPER, cat=None),
-    binary("duress_alarm", B.SAFETY, cat=None),
-    charging(),
 )
 
 STATUS_SENSORS = keyed(
@@ -61,7 +56,7 @@ async def read_keypad(device: KeypadBase, first: bool = False) -> dict[str, int]
     """Settings and credential counts; the first read also sets the clock."""
     if first:
         await device.sync_time()
-    await device.get_settings()
+    await device.update()
     return await device.get_credential_counts()
 
 
@@ -94,7 +89,6 @@ ENTITIES = (
     _action("clear_tamper_alarm", lambda d: d.clear_tamper_alarm()),
     _action("cancel_duress_alarm", lambda d: d.cancel_duress_alarm()),
     _action("sync_time", lambda d: d.sync_time()),
-    refresh_button("-refresh_settings", read_keypad),
     EventDesc(
         key="keypad_history",
         translation_key="keypad_history",
@@ -125,7 +119,8 @@ VISION_STANDARD_READ_ONLY = tuple(
     if item.key in {"backlight_mode", "backlight_level", "sound_enabled"} else item
     for item in VISION_READ_ONLY
 )
-VISION_STANDARD_ENTITIES = (
+# The scheduler needs an enabled control in the registry before the first read.
+VISION_STANDARD_CONTROLS = always(
     setting_select(
         "voice_volume", VISION_VOLUME_LEVELS,
         lambda d, v: d.set_vision_volume("voice_volume", v),
@@ -147,9 +142,8 @@ VISION_STANDARD_ENTITIES = (
         lambda d, v: d.set_vision_detection("deactivation_interval", v),
         value_fn=lambda _d, value: str(value) if value is not None else None,
     ),
-    *VISION_STANDARD_READ_ONLY,
-    refresh_button("-refresh_settings", read_vision),
 )
+VISION_STANDARD_ENTITIES = VISION_STANDARD_CONTROLS + VISION_STANDARD_READ_ONLY
 VISION_PRO_READ_ENTITIES = dynamic(
     enum("backlight_mode", ("off", "auto", "on")),
     diag("backlight_level"),
@@ -165,7 +159,7 @@ VISION_PRO_READ_ENTITIES = dynamic(
 VISION_PRO_ENTITIES = tuple(
     replace(item, entity_registry_enabled_default=False)
     for item in VISION_PRO_READ_ENTITIES
-) + (refresh_button("-refresh_settings", read_vision),)
+)
 
 
 SPECS = (

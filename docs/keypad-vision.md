@@ -77,10 +77,10 @@ Replies shorter than the documented group length or with a non-success status ar
 
 | Feature | Source | Home Assistant entity or behaviour | Notes |
 |---|---|---|---|
-| Settings read | Six BLE read groups | Read-only values and supported settings | Automatic refresh after startup and every six hours; manual refresh uses the standard settings button |
+| Settings read | Six BLE read groups | Read-only values and supported settings | Standard Vision refreshes after startup and every six hours when an enabled control and a BLE path are available |
 | Volume | Read, one write, readback | Voice volume and signal tone volume selects | Physically exercised on standard Vision |
 | Recognition | Read, one write, readback | Sensitivity, trigger and interval selects | Writes blocked while the trigger reports schedule |
-| Vision Pro settings | Shared read protocol | Read-only diagnostic values and refresh button | Write entities remain unavailable until Pro hardware validation |
+| Vision Pro settings | Shared read protocol | Read-only diagnostic values and refresh button | The standard button reads Pro settings on demand. Pro has no write controls. |
 
 Backlight, brightness and key tone are kept disabled by default because they are not confirmed as user-facing settings on the standard Vision. Voice language is read-only.
 

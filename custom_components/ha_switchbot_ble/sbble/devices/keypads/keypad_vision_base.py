@@ -1,13 +1,26 @@
-"""Shared commands for Keypad Vision and Keypad Vision Pro."""
+"""What Keypad Vision and Keypad Vision Pro share (encrypted like a lock).
+
+Advertisement, manufacturer data (13+ bytes): 6 sequence number (changes with
+every event), 7 bit 7 charging / bits 0-6 battery, 8 bit 0 lockout, bit 1
+tamper, bit 2 duress, bit 6 high / bit 7 low temperature, 12 bit 3 doorbell,
+bits 0-2 doorbell counter; 13 the motion sensor (per model).
+
+``5702`` basic info: 1 battery, 2 firmware, 14 charging bits (per model); 9 and
+11 are not decoded (meaning unconfirmed). Passcodes are added like on the
+Keypad (``570f5202 02``, payload ``FF 00 <length> <digits>``).
+
+Battery and charging come with every advertisement, so an event (doorbell,
+code entry) does not open a connection.
+"""
 
 from __future__ import annotations
 
 from typing import Any, ClassVar
 
 from ...core.const import Model
-from ...core.device import EncryptedDevice
+from ...core.device import BASIC_INFO, EncryptedDevice
 from ...core.errors import OperationError
-from .keypad_base import PASSCODE, PASSCODE_RE, packets
+from .keypad_base import PASSCODE, packets, passcode_digits
 
 VISION_SETTINGS = {
     "backlight": ("04", 4),
@@ -78,8 +91,7 @@ def _decode_setting(group: str, reply: bytes) -> dict[str, Any]:
 class KeypadVisionBase(EncryptedDevice):
     """Keypad Vision / Vision Pro."""
 
-    refresh_on_sequence = True
-    charging_mask: ClassVar[int]
+    charging_mask: ClassVar[int]  # basic info byte 14
 
     async def read_vision_settings(self) -> None:
         for group, (register, _) in VISION_SETTINGS.items():
@@ -154,21 +166,16 @@ class KeypadVisionBase(EncryptedDevice):
         )
 
     async def read_basic_info(self) -> dict[str, Any]:
-        r = await self.command("5702", "reading basic info", min_length=15)
+        r = await self.command(BASIC_INFO, "reading basic info", min_length=15)
         return {
             "battery": r[1] & 0x7F,
             "firmware": r[2] / 10.0,
-            "tamper_alarm_enabled": bool(r[9]),
-            "backlight_level": r[11],
             "battery_charging": bool(r[14] & self.charging_mask),
         }
 
-    async def add_password(self, password: str) -> bool:
-        """Add a permanent passcode (6-12 digits); False when the keypad refuses."""
-        if not PASSCODE_RE.fullmatch(password):
-            raise ValueError("Password must be 6-12 digits.")
-        digits = bytes(int(ch) for ch in password)
-        for packet in packets(f"{PASSCODE}02", bytes((0xFF, 0x00, len(digits))) + digits):
-            if (await self.request(packet))[:1] != b"\x01":
-                return False
-        return True
+    async def add_password(self, password: str) -> None:
+        """Add a permanent passcode (6-12 digits) in the next free slot."""
+        digits = passcode_digits(password)
+        # not retried: a resent packet would start a second code on a new connection
+        await self.commands(packets(f"{PASSCODE}02", bytes((0xFF, 0x00, len(digits))) + digits),
+                            "adding a passcode", retry=0)
