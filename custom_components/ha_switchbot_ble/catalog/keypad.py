@@ -144,17 +144,13 @@ VISION_STANDARD_CONTROLS = always(
     ),
 )
 VISION_STANDARD_ENTITIES = VISION_STANDARD_CONTROLS + VISION_STANDARD_READ_ONLY
-VISION_PRO_READ_ENTITIES = dynamic(
-    enum("backlight_mode", ("off", "auto", "on")),
-    diag("backlight_level"),
-    binary("sound_enabled"),
+VISION_PRO_READ_ENTITIES = VISION_READ_ONLY + dynamic(
     enum("detection_sensitivity", tuple(VISION_DETECTION_OPTIONS["detection_sensitivity"])),
     enum("detection_trigger", tuple(VISION_DETECTION_OPTIONS["detection_trigger"])),
     diag("deactivation_interval", device_class=SensorDeviceClass.DURATION,
          native_unit_of_measurement=UnitOfTime.SECONDS),
     enum("voice_volume", VISION_VOLUME_LEVELS),
     enum("signal_tone_volume", VISION_VOLUME_LEVELS),
-    enum("voice_language", ("english", "german", "french", "italian")),
 )
 VISION_PRO_ENTITIES = tuple(
     replace(item, entity_registry_enabled_default=False)

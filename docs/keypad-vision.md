@@ -17,7 +17,7 @@ Sources include the SwitchBot BLE device documentation, PySwitchbot's Vision imp
 
 ### Settings refresh
 
-The settings read uses six fixed groups. Each request goes through `Device.request()` with retries disabled. A failed reply raises `OperationError`; values not returned by a successful read remain unchanged in the device data.
+The settings read uses six fixed groups. Reads use the default retries from `Device.request()`. Setting writes are sent once. A failed reply raises `OperationError`; values not returned by a successful read remain unchanged in the device data.
 
 | Frame | Used for |
 |---|---|
@@ -47,9 +47,21 @@ Level bytes are 1 mute, 2 low, 3 medium and 4 high.
 | `0A` | Trigger | 1 auto, 2 manual, 3 schedule |
 | `0B` | Deactivation interval | 0, 5, 15, 30 or 60 seconds |
 
-Schedule mode can be read, but the integration does not set it. Custom schedules remain managed in the SwitchBot app.
+The trigger select deliberately displays Schedule when the device reports it. Choosing Schedule is rejected. Custom schedules remain managed in the SwitchBot app.
+
+### Basic information and passcodes
+
+`5702` reads basic information. The existing passcode command uses
+`570F5202 02` with payload `FF 00 <length> <digits>`, split into packets by
+the shared keypad helper. Passcode writes are outside this settings change.
 
 ## 3. Read reply layouts
+
+For the `5702` reply, `reply[1] & 0x7F` is battery percentage,
+`reply[2] / 10` is firmware, and `reply[14]` carries the charging bits
+(mask `0x06` for Vision and `0x0E` for Vision Pro). Earlier code
+interpreted bytes 9 and 11 as tamper-alarm enablement and backlight level.
+Those meanings are unconfirmed in this reply and upstream no longer decodes them.
 
 All replies begin with status byte `01`. The following field bytes are used:
 
@@ -70,8 +82,9 @@ Replies shorter than the documented group length or with a non-success status ar
 |---|---|
 | Sequence number | `mfr[6]` |
 | Battery and charging | `mfr[7]`: low seven bits battery; bit 7 charging |
-| Lockout, tamper, duress and temperature flags | `mfr[8]` |
+| Lockout, tamper, duress and temperature flags | `mfr[8]`: bit 0 lockout, bit 1 tamper, bit 2 duress, bit 6 high temperature, bit 7 low temperature |
 | Doorbell and counter | `mfr[12]`: bit 3 doorbell; low three bits counter |
+| Motion | `mfr[13]`: bits 0–1 PIR level on Vision or radar level on Pro; Pro bits 2–3 are radar distance |
 
 ## 5. What ha_switchbot_ble does
 

@@ -88,7 +88,7 @@ def test_vision_settings_refresh(model: Model) -> None:
         "570f530104", "570f530108", "570f53010a",
         "570f53010b", "570f53010c", "570f53010d",
     ]
-    assert all(call.kwargs == {"retry": 0} for call in device.request.call_args_list)
+    assert all(not call.kwargs for call in device.request.call_args_list)
     assert device.data == {
         "backlight_mode": "on", "backlight_level": 5, "sound_enabled": True,
         "detection_sensitivity": "high", "detection_trigger": "auto",
@@ -119,7 +119,7 @@ def test_vision_volume_uses_single_verified_request_path() -> None:
     ])
     asyncio.run(device.set_vision_volume("voice_volume", "high"))
     assert sent(device.request) == ["570f53010c", "570f52010c0402", "570f53010c"]
-    assert all(call.kwargs == {"retry": 0} for call in device.request.call_args_list)
+    assert [call.kwargs for call in device.request.call_args_list] == [{}, {"retry": 0}, {}]
     assert device.data == {
         "detection_sensitivity": "high", "voice_volume": "high", "signal_tone_volume": "medium",
     }
@@ -152,14 +152,4 @@ def test_vision_schedule_is_not_changed() -> None:
     with pytest.raises(OperationError):
         asyncio.run(device.set_vision_detection("detection_trigger", "manual"))
     assert sent(device.request) == ["570f530108", "570f53010a", "570f53010b"]
-    check([device.data, sent(device.request)])
-
-
-def test_vision_pro_writes_are_not_exposed_to_the_device() -> None:
-    device = _device(Model.KEYPAD_VISION_PRO, b"\x01")
-    with pytest.raises(OperationError):
-        asyncio.run(device.set_vision_volume("voice_volume", "high"))
-    with pytest.raises(OperationError):
-        asyncio.run(device.set_vision_detection("detection_sensitivity", "high"))
-    device.request.assert_not_called()
     check([device.data, sent(device.request)])

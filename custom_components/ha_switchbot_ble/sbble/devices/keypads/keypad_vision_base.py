@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from ...core.const import Model
 from ...core.device import BASIC_INFO, EncryptedDevice
 from ...core.errors import OperationError
 from .keypad_base import PASSCODE, packets, passcode_digits
@@ -31,16 +30,10 @@ VISION_SETTINGS = {
     "language": ("0D", 2),
 }
 VISION_VOLUME_LEVELS = ("mute", "low", "medium", "high")
-VISION_VOLUME_CHANNELS = {"signal_tone_volume": 1, "voice_volume": 2}
 VISION_DETECTION_OPTIONS = {
     "detection_sensitivity": {"low": 1, "medium": 2, "high": 3},
     "detection_trigger": {"auto": 1, "manual": 2, "schedule": 3},
     "deactivation_interval": {"0": 0, "5": 5, "15": 15, "30": 30, "60": 60},
-}
-VISION_DETECTION_GROUPS = {
-    "detection_sensitivity": "sensitivity",
-    "detection_trigger": "trigger",
-    "deactivation_interval": "interval",
 }
 _VOLUME_CODES = {"mute": 1, "low": 2, "medium": 3, "high": 4}
 _LANGUAGE_CODES = {1: "english", 4: "german"}
@@ -94,9 +87,8 @@ class KeypadVisionBase(EncryptedDevice):
     charging_mask: ClassVar[int]  # basic info byte 14
 
     async def read_vision_settings(self) -> None:
-        for group, (register, _) in VISION_SETTINGS.items():
-            reply = await self.request(f"570F5301{register}", retry=0)
-            self.merge(_decode_setting(group, reply))
+        for group in VISION_SETTINGS:
+            self.merge(await self._read_vision_group(group))
 
     async def _write_vision_setting(
         self,
@@ -134,36 +126,8 @@ class KeypadVisionBase(EncryptedDevice):
 
     async def _read_vision_group(self, group: str) -> dict[str, Any]:
         register, _ = VISION_SETTINGS[group]
-        reply = await self.request(f"570F5301{register}", retry=0)
+        reply = await self.request(f"570F5301{register}")
         return _decode_setting(group, reply)
-
-    async def set_vision_volume(self, channel: str, value: str) -> None:
-        if self.model != Model.KEYPAD_VISION:
-            raise OperationError("Volume writes are not confirmed for this model")
-        if channel not in VISION_VOLUME_CHANNELS or value not in _VOLUME_CODES:
-            raise OperationError("Unsupported volume setting")
-        await self._write_vision_setting(
-            "0C",
-            f"{_VOLUME_CODES[value]:02X}{VISION_VOLUME_CHANNELS[channel]:02X}",
-            {channel: value},
-            ("volume",),
-        )
-
-    async def set_vision_detection(self, field: str, option: str) -> None:
-        if self.model != Model.KEYPAD_VISION:
-            raise OperationError("Recognition writes are not confirmed for this model")
-        options = VISION_DETECTION_OPTIONS.get(field, {})
-        if option not in options or option == "schedule":
-            raise OperationError("Unsupported recognition setting")
-        value = options[option]
-        stored: str | int = value if field == "deactivation_interval" else option
-        await self._write_vision_setting(
-            VISION_SETTINGS[VISION_DETECTION_GROUPS[field]][0],
-            f"{value:02X}",
-            {field: stored},
-            ("sensitivity", "trigger", "interval"),
-            protect_schedule=True,
-        )
 
     async def read_basic_info(self) -> dict[str, Any]:
         r = await self.command(BASIC_INFO, "reading basic info", min_length=15)
