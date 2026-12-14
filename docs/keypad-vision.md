@@ -15,6 +15,8 @@ Sources include the SwitchBot BLE device documentation, PySwitchbot's Vision imp
 
 ## 2. Commands
 
+### Settings refresh
+
 The settings read uses six fixed groups. Each request goes through `Device.request()` with retries disabled. A failed reply raises `OperationError`; values not returned by a successful read remain unchanged in the device data.
 
 | Frame | Used for |

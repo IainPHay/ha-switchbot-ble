@@ -16,10 +16,9 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: SwitchbotConfigEntry
 ) -> dict[str, Any]:
     coordinator = entry.runtime_data
-    result = {
+    return {
         "entry": async_redact_data(entry.as_dict(), [CONF_KEY_ID, CONF_ENCRYPTION_KEY]),
         "service_info": bluetooth.async_last_service_info(
             hass, coordinator.ble_device.address, connectable=coordinator.connectable
         ),
     }
-    return result

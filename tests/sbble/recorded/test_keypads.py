@@ -89,6 +89,7 @@ def test_vision_settings_refresh(model: Model) -> None:
         "deactivation_interval": 15, "voice_volume": "mute",
         "signal_tone_volume": "medium", "voice_language": "english",
     }
+    check([device.data, sent(device.request)])
 
 
 def test_vision_read_keeps_values_not_returned() -> None:
@@ -101,6 +102,7 @@ def test_vision_read_keeps_values_not_returned() -> None:
     assert device.data["voice_volume"] == "low"
     assert device.data["detection_trigger"] == "manual"
     assert sent(device.request) == ["570f530104", "570f530108"]
+    check([device.data, sent(device.request)])
 
 
 def test_vision_volume_uses_single_verified_request_path() -> None:
@@ -115,6 +117,7 @@ def test_vision_volume_uses_single_verified_request_path() -> None:
     assert device.data == {
         "detection_sensitivity": "high", "voice_volume": "high", "signal_tone_volume": "medium",
     }
+    check([device.data, sent(device.request)])
 
 
 def test_vision_detection_write_verifies_and_preserves_other_fields() -> None:
@@ -132,6 +135,7 @@ def test_vision_detection_write_verifies_and_preserves_other_fields() -> None:
         "detection_sensitivity": "high", "detection_trigger": "auto",
         "deactivation_interval": 15,
     }
+    check([device.data, sent(device.request)])
 
 
 def test_vision_schedule_is_not_changed() -> None:
@@ -142,6 +146,7 @@ def test_vision_schedule_is_not_changed() -> None:
     with pytest.raises(OperationError):
         asyncio.run(device.set_vision_detection("detection_trigger", "manual"))
     assert sent(device.request) == ["570f530108", "570f53010a", "570f53010b"]
+    check([device.data, sent(device.request)])
 
 
 def test_vision_pro_writes_are_not_exposed_to_the_device() -> None:
@@ -151,3 +156,4 @@ def test_vision_pro_writes_are_not_exposed_to_the_device() -> None:
     with pytest.raises(OperationError):
         asyncio.run(device.set_vision_detection("detection_sensitivity", "high"))
     device.request.assert_not_called()
+    check([device.data, sent(device.request)])
