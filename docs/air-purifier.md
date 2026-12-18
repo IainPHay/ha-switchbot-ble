@@ -68,7 +68,7 @@ Most replies start with a status byte, and 0x01, 0x06 and 0x0e mean OK. In the `
 | `570f4d82` | — | Debug memory dump |
 | `5709` | (idx<<4\|5), en<<7, repeat byte, hh, mm, power, mode, speed | Write a schedule slot. Weekday bits Sun→Sat in bits 0..6; bit 7 is unconfirmed. Times are UTC. |
 | `570902` | count | Reduce the number of schedule slots |
-| `5708` | (idx<<4\|5) | Read a schedule slot (same fields from byte 1) |
+| `5708` | (idx<<4\|5) | Read a schedule slot |
 | `57004E` | (idx<<4\|2), en, repeat/week, start hh, start mm, duration(16b) | New DND time slot (shared helper) |
 | `57004E01` | n | DND slot total |
 | `57004F01` / `57004F`+(idx<<4\|2) | — | Read DND count / one DND slot |
@@ -94,6 +94,19 @@ The app has no:
 - a separate night mode (sleep mode and DND are the closest);
 - a filter-life percentage (only the raw filter time exists).
 
+### Reply layout
+
+The high nibble of `570f4d81` reply byte 4 gives the slot count. A `5708`
+reply has status in byte 0 and the following fields.
+
+| Byte | Content |
+|---|---|
+| `reply[1]` | Bit 7 enabled |
+| `reply[2]` | Weekdays Sunday through Saturday in bits 0 through 6, bit 7 unknown |
+| `reply[3:5]` | UTC hour and minute |
+| `reply[5]` | Power action |
+| `reply[6:8]` | Mode and speed |
+
 ## 4. What ha_switchbot_ble does
 
 | Feature | App (command) | sbble / entity | Notes |
@@ -113,7 +126,7 @@ The app has no:
 | Air-quality level | adv d4, b4 | enum sensor | |
 | PM2.5 | b12–13 | sensor on US / Table US, mask 0xFFF, polling only | The app uses 11 bits |
 | Wireless charger (Table) | 4c0d, b2 0x40 | switch on Table models | |
-| Schedules | 5709 / 5708 / 57090200 | Create, edit and delete US slots in the panel | Read, updates, creation and deletion tested on firmware 3.2 |
+| Schedules | Schedule commands in section 3 | Create, edit and delete US slots in the panel | Read, updates, creation and deletion tested on firmware 3.2 |
 | DND window (old and new) | 4c0a / 4d0a, 57004E / 4F | no | The app passes raw hours; unknown whether they are UTC |
 | Ion | 4c08, b2 0x08 | no | JP only |
 | Region / version | 4c0b / 4d0b | no | Don't touch |
@@ -143,19 +156,6 @@ modes. Deletion reduces the count and, for a middle slot, writes the former
 last slot into the deleted position. The final slot must be removed in the
 SwitchBot app. If the move fails after reducing the count, check the schedules
 in the app.
-
-### Reply layout
-
-The high nibble of `570f4d81` reply byte 4 gives the slot count. A `5708`
-reply has status in byte 0 and the following fields.
-
-| Byte | Content |
-|---|---|
-| `reply[1]` | Bit 7 enabled |
-| `reply[2]` | Weekdays Sunday through Saturday in bits 0 through 6, bit 7 unknown |
-| `reply[3:5]` | UTC hour and minute |
-| `reply[5]` | Power action |
-| `reply[6:8]` | Mode and speed |
 
 On an Air Purifier US, firmware 3.2, the app showed Wednesday and Friday for
 mask `0x28`. A disabled action written with `0x42` appeared as Monday and
