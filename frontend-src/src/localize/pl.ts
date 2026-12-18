@@ -1,33 +1,7 @@
-import type { Strings } from "./en";
+import type { Translations } from "./en";
 
-export const pl: Strings = {
+export const pl: Translations = {
   title: "SwitchBot",
-  purifier_schedule: {
-    title: "Zaplanowane działania",
-    explain: "Twórz, edytuj lub usuwaj działania zapisane w oczyszczaczu. Godziny są w czasie zimowym.",
-    delete: "Usuń działanie",
-    confirm_delete: "Usunąć działanie o {time}? Ostatnie działanie może zająć jego miejsce.",
-    add: "Dodaj działanie",
-    edit: "Edytuj działanie",
-    time: "Godzina",
-    action: "Działanie",
-    mode: "Tryb",
-    speed: "Prędkość (%)",
-    final_slot: "Usuń ostatnie działanie w aplikacji SwitchBot.",
-    deleted: "Usunięto harmonogram.",
-    saved: "Zapisano harmonogram.",
-    empty: "Brak zaplanowanych działań.",
-    on: "Włącz",
-    off: "Wyłącz",
-    disabled: "Wyłączone",
-    manual: "Ręczny",
-    auto: "Auto",
-    sleep: "Sen",
-    pet: "Zwierzęta",
-    unknown: "Nieznany tryb",
-    unknown_repeat: "Nieznane powtarzanie",
-    choose_days: "Wybierz dni tygodnia, aby zastąpić nieznany tryb powtarzania przed zapisaniem.",
-  },
   common: {
     back: "Wróć",
     save: "Zapisz",
@@ -74,7 +48,6 @@ export const pl: Strings = {
     passcodes: "Kody PIN",
     cards: "Karty NFC",
     biometrics: "Biometria",
-    purifier_schedule: "Zaplanowane działania",
     schedule: "Harmonogram",
   },
   overview: {
