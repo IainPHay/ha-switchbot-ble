@@ -288,7 +288,7 @@ class AirPurifierBase(Operated, EncryptedDevice):
         move_frame = None
         if index < len(current) - 1:
             if not current[-1]["days"]:
-                raise OperationError("Last schedule has an unknown repeat; edit it or remove it first")
+                raise OperationError(f"{self.name}: last schedule has an unknown repeat; edit it or remove it first")
             move_frame = self._schedule_frame(index, current[-1])
         await self.command(f"570902{len(current) - 1:02x}", "reducing schedule count", ok={1})
         if move_frame is not None:

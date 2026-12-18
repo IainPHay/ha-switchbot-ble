@@ -7,7 +7,7 @@ DAY_MINUTES = 1440
 
 
 def schedule_offset(now: datetime) -> int:
-    """The standard-time offset used by device schedules."""
+    """Use the January offset without DST, as presumed for device schedules (?)."""
     january = datetime(now.year, 1, 1, tzinfo=now.tzinfo)
     return int(january.utcoffset().total_seconds() // 60)
 

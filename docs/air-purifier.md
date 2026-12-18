@@ -67,7 +67,7 @@ Most replies start with a status byte, and 0x01, 0x06 and 0x0e mean OK. In the `
 | `570f4d81` | — | Full status read (layout below) |
 | `570f4d82` | — | Debug memory dump |
 | `5709` | (idx<<4\|5), en<<7, repeat byte, hh, mm, power, mode, speed | Write a schedule slot. Weekday bits Sun→Sat in bits 0..6; bit 7 is unconfirmed. Times are UTC. |
-| `57090200` | — | Delete all schedules |
+| `570902` | count | Reduce the number of schedule slots |
 | `5708` | (idx<<4\|5) | Read a schedule slot (same fields from byte 1) |
 | `57004E` | (idx<<4\|2), en, repeat/week, start hh, start mm, duration(16b) | New DND time slot (shared helper) |
 | `57004E01` | n | DND slot total |
@@ -133,18 +133,9 @@ Not confirmed:
 - the unit of the filter timer;
 - the meaning of the 4d0c value;
 - the region bytes;
-- which repeat value means "once" in schedules;
 - the b4 0x01 "light" flag.
 
 ## 6. Notes
-
-### Timed action frames
-
-| Frame | Payload | Meaning |
-|---|---|---|
-| `5708` | `(index << 4) + 5` | Read one slot |
-| `5709` | `(index << 4) + 5`, enabled, repeat, hour, minute, power, mode, speed | Write one slot |
-| `570902` | count | Reduce the number of slots. Zero clears all slots and is not used by the panel. |
 
 Times are UTC. The panel uses the January time-zone offset to convert times
 and weekdays, as for the keypad. The purifier editor supports manual and auto
@@ -172,15 +163,14 @@ The remaining individual bits follow the inferred ordering and have mock tests.
 
 ## 7. Dangerous commands
 
-`570f4c0c` forces an MCU firmware update. Never send it. The count-zero
-schedule command clears every slot and is not exposed by the panel.
+The count-zero schedule command clears every slot and is not exposed by the panel.
 
 ## 8. Open questions
 
 - **DST behaviour:** the standard-time conversion was tested in December.
   Summer behaviour on the device and in the app remains unverified.
-- The meaning of the repeat byte's high bit and single-run encoding remain
-  unconfirmed. Unknown repeats can be replaced by selecting explicit weekdays.
+- The meaning of the repeat byte's high bit and which repeat value means
+  "once" remain unconfirmed. Unknown repeats can be replaced by selecting explicit weekdays.
 - Sleep and pet schedule writes, other purifier variants, and deletion of the
   final slot remain untested. The editor offers manual and auto modes only.
 - The hardware slot limit has not been tested. The panel limits creation to
