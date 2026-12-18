@@ -115,21 +115,21 @@ export class SbPurifierSchedule extends SbElement {
             <option value="off">${this.t("purifier_schedule.off")}</option>
           </select>
         </label>
-        ${p.power ? html`<label>${this.t("purifier_schedule.mode")}
+        <label>${this.t("purifier_schedule.mode")}
           <select data-act="purifier-mode" .value=${String(p.mode)}
             @change=${(e: Event) => this._edit({ mode: Number((e.target as HTMLSelectElement).value), speed: 0 })}>
-            ${p.mode < 1 || p.mode > 4 ? html`<option value=${p.mode} selected>${this.t("purifier_schedule.unknown")}</option>` : nothing}
-            ${(["manual", "auto", "sleep", "pet"] as const).map((m, i) =>
+            ${p.mode !== 1 && p.mode !== 2 ? html`<option value=${p.mode} selected disabled>${this._mode(p)}</option>` : nothing}
+            ${(["manual", "auto"] as const).map((m, i) =>
               html`<option value=${i + 1} ?selected=${p.mode === i + 1}>${this.t(`purifier_schedule.${m}`)}</option>`)}
           </select></label>
           ${p.mode === 1 ? html`<label>${this.t("purifier_schedule.speed")}
             <input data-act="purifier-speed" type="number" min="0" max="100" .value=${String(p.speed)}
-              @change=${(e: Event) => this._edit({ speed: Number((e.target as HTMLInputElement).value) })} /></label>` : nothing}` : nothing}
+              @change=${(e: Event) => this._edit({ speed: Number((e.target as HTMLInputElement).value) })} /></label>` : nothing}
         <div class="row">
           <button class="btn" data-act="purifier-cancel" ?disabled=${this._busy}
             @click=${() => { this._draft = undefined; this._index = undefined; }}>${this.t("common.cancel")}</button>
           <button class="btn filled" data-act="purifier-save"
-            ?disabled=${this._busy || !p.days.length || p.start < 0 || p.start >= 1440 || p.speed < 0 || p.speed > 100}
+            ?disabled=${this._busy || ![1, 2].includes(p.mode) || !p.days.length || p.start < 0 || p.start >= 1440 || p.speed < 0 || p.speed > 100}
             @click=${() => this._save()}>${this.t("common.save")}</button>
         </div>
       </div>

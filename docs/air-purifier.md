@@ -150,7 +150,8 @@ slots and temporarily changed the enabled flag, time, weekday mask, power action
 and manual mode/speed of one slot. Each change was read back with the slot
 disabled. The original slot was restored and all three slots were verified.
 The panel edits existing slots individually. Adding slots, clearing all slots,
-the single-run repeat value and the maximum slot count remain untested.
+the single-run repeat value, sleep/pet mode writes and the maximum slot count
+remain untested. The editor offers manual and auto modes only.
 
 The US model is the intended first test target. The other variants remain
 disabled until tested on their own hardware.

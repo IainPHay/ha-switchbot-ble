@@ -2871,20 +2871,20 @@ Wskaz\xF3wka: zatrzymaj pokr\u0119t\u0142o dok\u0142adnie tam, gdzie zamek si\u0
             <option value="off">${this.t("purifier_schedule.off")}</option>
           </select>
         </label>
-        ${C.power?i`<label>${this.t("purifier_schedule.mode")}
+        <label>${this.t("purifier_schedule.mode")}
           <select data-act="purifier-mode" .value=${String(C.mode)}
             @change=${e=>this._edit({mode:Number(e.target.value),speed:0})}>
-            ${C.mode<1||C.mode>4?i`<option value=${C.mode} selected>${this.t("purifier_schedule.unknown")}</option>`:l}
-            ${["manual","auto","sleep","pet"].map((e,L)=>i`<option value=${L+1} ?selected=${C.mode===L+1}>${this.t(`purifier_schedule.${e}`)}</option>`)}
+            ${C.mode!==1&&C.mode!==2?i`<option value=${C.mode} selected disabled>${this._mode(C)}</option>`:l}
+            ${["manual","auto"].map((e,L)=>i`<option value=${L+1} ?selected=${C.mode===L+1}>${this.t(`purifier_schedule.${e}`)}</option>`)}
           </select></label>
           ${C.mode===1?i`<label>${this.t("purifier_schedule.speed")}
             <input data-act="purifier-speed" type="number" min="0" max="100" .value=${String(C.speed)}
-              @change=${e=>this._edit({speed:Number(e.target.value)})} /></label>`:l}`:l}
+              @change=${e=>this._edit({speed:Number(e.target.value)})} /></label>`:l}
         <div class="row">
           <button class="btn" data-act="purifier-cancel" ?disabled=${this._busy}
             @click=${()=>{this._draft=void 0,this._index=void 0}}>${this.t("common.cancel")}</button>
           <button class="btn filled" data-act="purifier-save"
-            ?disabled=${this._busy||!C.days.length||C.start<0||C.start>=1440||C.speed<0||C.speed>100}
+            ?disabled=${this._busy||![1,2].includes(C.mode)||!C.days.length||C.start<0||C.start>=1440||C.speed<0||C.speed>100}
             @click=${()=>this._save()}>${this.t("common.save")}</button>
         </div>
       </div>

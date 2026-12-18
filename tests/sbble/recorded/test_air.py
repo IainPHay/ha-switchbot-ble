@@ -206,6 +206,11 @@ def test_purifier_update_existing_schedule() -> None:
         asyncio.run(device.update_schedule(1, expected | {"start": 1}, item))
     assert len(device.request.call_args_list) == 3
 
+    device.request = AsyncMock(side_effect=[bytes(status), first, second])
+    with pytest.raises(OperationError, match="invalid schedule"):
+        asyncio.run(device.update_schedule(1, expected, item | {"mode": 3}))
+    assert len(device.request.call_args_list) == 3
+
     device.request = AsyncMock(side_effect=[
         bytes(status), first, second, b"\x01", bytes(status), first, second,
     ])

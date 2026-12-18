@@ -252,7 +252,7 @@ class AirPurifierBase(Operated, EncryptedDevice):
         mode, speed = item["mode"], item["speed"]
         if (not 0 <= start < 1440 or not days or days != sorted(set(days))
                 or any(d not in range(7) for d in days)
-                or not 0 <= mode <= 255 or not 0 <= speed <= 255):
+                or mode not in (1, 2) or not 0 <= speed <= 100):
             raise OperationError(f"{self.name}: invalid schedule")
         repeat = sum(1 << (6 - d) for d in days)
         frame = (f"5709{index << 4 | 5:02x}{int(item['enabled']) << 7:02x}"
