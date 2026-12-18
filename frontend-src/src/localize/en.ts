@@ -24,6 +24,7 @@ export const en = {
     pet: "Pet",
     unknown: "Unknown mode",
     unknown_repeat: "Unknown repeat",
+    choose_days: "Choose weekdays to replace the unknown repeat before saving.",
   },
   common: {
     back: "Back",

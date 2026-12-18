@@ -1203,6 +1203,11 @@ async def main(out: Path, only: list[str] | None = None) -> int:
             check("09:15" in await rows.first.inner_text() and "25%" in await rows.first.inner_text(),
                   f"{theme}: purifier saves time and speed", failures)
             await view.locator('[data-act="purifier-edit"]').last.click()
+            check(await view.locator('[data-act="purifier-save"]').is_disabled(),
+                  f"{theme}: unknown repeat requires weekdays", failures)
+            await view.locator('[data-day="0"]').click()
+            check(await view.locator('[data-act="purifier-save"]').is_enabled(),
+                  f"{theme}: selected weekday permits replacement", failures)
             await view.locator('[data-act="purifier-cancel"]').click()
             check(await rows.count() == 2, f"{theme}: purifier cancels edit", failures)
             await view.locator('[data-act="purifier-add"]').click()

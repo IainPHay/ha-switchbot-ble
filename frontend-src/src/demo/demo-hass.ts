@@ -138,7 +138,7 @@ const DEVICES: SwitchbotDevice[] = [
 
 const purifierSchedules: PurifierSchedule[] = [
   { enabled: true, days: [0, 1, 2, 3, 4], start: 480, power: true, mode: 2, speed: 0 },
-  { enabled: true, days: [0, 1, 2, 3, 4], start: 1320, power: false, mode: 2, speed: 0 },
+  { enabled: false, days: [], start: 703, power: true, mode: 1, speed: 0 },
 ];
 
 const OFFSET_LIMITS: Record<string, [number, number]> = { temperature: [-10, 10], humidity: [-20, 20], co2: [-500, 500] };

@@ -248,8 +248,6 @@ class AirPurifierBase(Operated, EncryptedDevice):
         current = await self.read_schedules()
         if not 0 <= index < len(current) or current[index] != expected:
             raise OperationError(f"{self.name}: schedule changed, reload before editing")
-        if not current[index]["days"]:
-            raise OperationError(f"{self.name}: unsupported schedule repeat")
         frame = self._schedule_frame(index, item)
         await self.command(frame, "updating a schedule", ok={1})
         updated = await self.read_schedules()
@@ -298,8 +296,13 @@ class AirPurifierBase(Operated, EncryptedDevice):
             raise OperationError(f"{self.name}: schedules changed, reload before deleting")
         if len(current) == 1:
             raise OperationError(f"{self.name}: removing the final schedule is not yet supported")
-        # Every slot must be recoverable before changing the count.
-        frames = [self._schedule_frame(i, p, preserve=True) for i, p in enumerate(current)]
+        # Only the last slot needs to be rewritten when moving it. Other slots
+        # may have repeat values we cannot encode.
+        move_frame = None
+        if index < len(current) - 1:
+            if not current[-1]["days"]:
+                raise OperationError("Last schedule has an unknown repeat; edit it or remove it first")
+            move_frame = self._schedule_frame(index, current[-1], preserve=True)
         remaining = current[:-1]
         if index < len(remaining):
             remaining[index] = current[-1]
@@ -308,9 +311,8 @@ class AirPurifierBase(Operated, EncryptedDevice):
             shortened = await self.read_schedules()
             if shortened != current[:-1]:
                 raise OperationError(f"{self.name}: schedule count readback differs")
-            if index < len(shortened):
-                await self.command(self._schedule_frame(index, current[-1], preserve=True),
-                                   "moving the last schedule", ok={1})
+            if move_frame is not None:
+                await self.command(move_frame, "moving the last schedule", ok={1})
                 shortened = await self.read_schedules()
             if shortened != remaining:
                 raise OperationError(f"{self.name}: schedule readback differs")
@@ -324,12 +326,16 @@ class AirPurifierBase(Operated, EncryptedDevice):
                     return actual
                 if actual != current[:len(actual)]:
                     raise OperationError(f"{self.name}: schedules differ, check the device")
-                for i in range(len(actual), len(current)):
-                    disabled = current[i] | {"enabled": False}
-                    await self.command(self._schedule_frame(i, disabled, preserve=True),
-                                       "restoring a schedule", ok={1})
+                # Check all missing slots before attempting any restoration.
+                restore = [
+                    (self._schedule_frame(i, current[i] | {"enabled": False}, preserve=True),
+                     self._schedule_frame(i, current[i], preserve=True))
+                    for i in range(len(actual), len(current))
+                ]
+                for i, (disabled_frame, original_frame) in enumerate(restore, start=len(actual)):
+                    await self.command(disabled_frame, "restoring a schedule", ok={1})
                     if current[i]["enabled"]:
-                        await self.command(frames[i], "restoring a schedule", ok={1})
+                        await self.command(original_frame, "restoring a schedule", ok={1})
                 if await self.read_schedules() != current:
                     raise OperationError(f"{self.name}: schedule restoration differs")
             except (OperationError, BleakError, TimeoutError) as restore_error:

@@ -26,6 +26,7 @@ export const pl: Strings = {
     pet: "Zwierzęta",
     unknown: "Nieznany tryb",
     unknown_repeat: "Nieznane powtarzanie",
+    choose_days: "Wybierz dni tygodnia, aby zastąpić nieznany tryb powtarzania przed zapisaniem.",
   },
   common: {
     back: "Wróć",

@@ -218,17 +218,25 @@ def test_purifier_update_existing_schedule() -> None:
         asyncio.run(device.update_schedule(1, expected, item))
 
 
-def test_purifier_does_not_edit_unknown_repeat() -> None:
+def test_purifier_replaces_unknown_repeat_with_selected_days() -> None:
     from custom_components.ha_switchbot_ble.sbble.core.errors import OperationError
 
     device = _purifier(Model.AIR_PURIFIER_US)
     status = bytearray(16)
     status[0], status[4] = 1, 0x10
-    device.request = AsyncMock(side_effect=[bytes(status), bytes.fromhex("0180ff0800010200")])
+    device.request = AsyncMock(side_effect=[
+        bytes(status), bytes.fromhex("0180ff0800010200"), b"\x01",
+        bytes(status), bytes.fromhex("0180400800010200"),
+    ])
     expected = {"enabled": True, "days": [], "start": 480,
                 "power": True, "mode": 2, "speed": 0}
-    with pytest.raises(OperationError, match="unsupported schedule repeat"):
-        asyncio.run(device.update_schedule(0, expected, expected | {"days": [0]}))
+    item = expected | {"days": [0]}
+    assert asyncio.run(device.update_schedule(0, expected, item)) == [item]
+    assert sent(device.request)[2] == "57090580400800010200"
+
+    device.request = AsyncMock(side_effect=[bytes(status), bytes.fromhex("0180ff0800010200")])
+    with pytest.raises(OperationError, match="invalid schedule"):
+        asyncio.run(device.update_schedule(0, expected, expected))
     assert len(sent(device.request)) == 2
 
 
@@ -364,21 +372,43 @@ def test_purifier_delete_schedule() -> None:
     assert slots == [bytes.fromhex(s) for s in ("807f0800010200", "807f0900000000", "807f0a00010119")]
 
 
-def test_purifier_delete_rejects_unrecoverable_slot() -> None:
+def test_purifier_delete_with_unknown_repeat() -> None:
     from custom_components.ha_switchbot_ble.sbble.core.errors import OperationError
 
     device = _purifier(Model.AIR_PURIFIER_US)
     status = bytearray(16)
-    status[0], status[4] = 1, 0x20
-    device.request = AsyncMock(side_effect=[bytes(status), bytes.fromhex("0180ff0800010200"),
-                                            bytes.fromhex("01807f0900000000")])
+    status[0], status[4] = 1, 0x30
+    shorter = bytearray(status)
+    shorter[4] = 0x20
+    unknown = bytes.fromhex("0100ff0800010200")
+    middle = bytes.fromhex("01807f0900000000")
+    last = bytes.fromhex("01807f0a00010119")
+    device.request = AsyncMock(side_effect=[
+        bytes(status), unknown, middle, last, b"\x01",
+        bytes(shorter), unknown, middle, b"\x01",
+        bytes(shorter), unknown, last,
+    ])
     expected = [
-        {"enabled": True, "days": [], "start": 480, "power": True, "mode": 2, "speed": 0},
+        {"enabled": False, "days": [], "start": 480, "power": True, "mode": 2, "speed": 0},
         {"enabled": True, "days": list(range(7)), "start": 540, "power": False, "mode": 0, "speed": 0},
+        {"enabled": True, "days": list(range(7)), "start": 600, "power": True, "mode": 1, "speed": 25},
     ]
-    with pytest.raises(OperationError, match="invalid schedule"):
-        asyncio.run(device.delete_schedule(0, expected))
-    assert len(sent(device.request)) == 3
+    assert asyncio.run(device.delete_schedule(1, expected)) == [expected[0], expected[2]]
+    assert [f for f in sent(device.request) if f.startswith("5709")] == [
+        "57090202", "570915807f0a00010119",
+    ]
+
+    # An unknown last slot cannot be moved safely, but can itself be removed.
+    device.request = AsyncMock(side_effect=[bytes(shorter), middle, unknown])
+    with pytest.raises(OperationError, match="unknown repeat"):
+        asyncio.run(device.delete_schedule(0, [expected[1], expected[0]]))
+    assert not any(f.startswith("5709") for f in sent(device.request))
+    one = bytearray(status)
+    one[4] = 0x10
+    device.request = AsyncMock(side_effect=[
+        bytes(shorter), middle, unknown, b"\x01", bytes(one), middle,
+    ])
+    assert asyncio.run(device.delete_schedule(1, [expected[1], expected[0]])) == [expected[1]]
 
 
 # --- fans -------------------------------------------------------------------------------------

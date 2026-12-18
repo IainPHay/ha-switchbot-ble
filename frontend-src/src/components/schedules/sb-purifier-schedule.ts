@@ -120,7 +120,7 @@ export class SbPurifierSchedule extends SbElement {
               ${this.t(p.enabled ? "keypad.schedule.enabled" : "purifier_schedule.disabled")}
               ${p.power ? html` · ${this._mode(p)}` : nothing}</div>
           </div>
-          <button class="icon-btn" data-act="purifier-edit" ?disabled=${this._busy || !!this._draft || !p.days.length}
+          <button class="icon-btn" data-act="purifier-edit" ?disabled=${this._busy || !!this._draft}
             title=${this.t("purifier_schedule.edit")} aria-label=${this.t("purifier_schedule.edit")}
             @click=${() => { this._index = i; this._draft = { ...p, days: [...p.days] }; this._saved = undefined; this._error = undefined; }}>
             <sb-icon .path=${mdiPencil}></sb-icon></button>
@@ -144,6 +144,7 @@ export class SbPurifierSchedule extends SbElement {
         @change=${(e: CustomEvent<{ checked: boolean }>) => this._edit({ enabled: e.detail.checked })}></sb-switch>
       <div class="details">
         ${timeInput(p.start, this.t("purifier_schedule.time"), (start) => this._edit({ start }))}
+        ${!p.days.length ? html`<div class="supporting">${this.t("purifier_schedule.choose_days")}</div>` : nothing}
         <div class="row">${weekdayButtons(this.hass, p.days, (days) => this._edit({ days }))}</div>
         <label>${this.t("purifier_schedule.action")}
           <select data-act="purifier-action" .value=${p.power ? "on" : "off"}

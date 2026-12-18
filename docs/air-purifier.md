@@ -162,8 +162,11 @@ position when needed. Live tests removed a temporary last slot and replaced
 a temporary middle slot after reducing the count. Both tests verified the
 original schedules after cleanup. The panel checks the whole list before
 deletion and attempts to restore a verified original prefix on failure.
-Schedules with unknown repeats or modes that cannot be restored are read-only
-for deletion. The final action must be removed in the SwitchBot app because
+An unknown repeat on an untouched slot does not prevent deleting another
+action. If the last slot has an unknown repeat, remove it first or edit it
+with explicit weekdays before moving it. Editing an unknown repeat replaces
+it with the selected weekdays. A last slot with an unsupported mode cannot
+be moved. The final action must be removed in the SwitchBot app because
 the count-zero command has not been tested on this model. Single-run encoding
 and sleep/pet writes remain untested. The
 editor offers manual and auto modes only.
