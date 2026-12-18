@@ -235,7 +235,7 @@ class AirPurifierBase(Operated, EncryptedDevice):
                                        ok={1}, min_length=8)
             schedules.append({
                 "enabled": bool(reply[1] & 0x80),
-                "days": [] if reply[2] & 0x80 else [d for d in range(7) if reply[2] >> (6 - d) & 1],
+                "days": [] if reply[2] & 0x80 else [d for d in range(7) if reply[2] >> ((d + 1) % 7) & 1],
                 "start": reply[3] * 60 + reply[4],
                 "power": bool(reply[5]), "mode": reply[6], "speed": reply[7],
             })
@@ -264,7 +264,7 @@ class AirPurifierBase(Operated, EncryptedDevice):
                 or not (mode in (1, 2) or (preserve and mode == 0 and not item["power"] and speed == 0))
                 or not 0 <= speed <= 100):
             raise OperationError(f"{self.name}: invalid schedule")
-        repeat = sum(1 << (6 - d) for d in days)
+        repeat = sum(1 << ((d + 1) % 7) for d in days)
         return (f"5709{index << 4 | 5:02x}{int(item['enabled']) << 7:02x}"
                  f"{repeat:02x}{start // 60:02x}{start % 60:02x}"
                  f"{int(item['power']):02x}{mode:02x}{speed:02x}")

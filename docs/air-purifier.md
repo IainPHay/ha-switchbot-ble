@@ -143,7 +143,14 @@ byte, with the low nibble set to 5. The response after the status byte
 contains the enabled flag, repeat mask, UTC hour and minute, power, mode and
 speed. `5709` writes the same fields. `57090200` clears all slots.
 
-Weekday bits run Monday to Sunday from bit 6 to bit 0. The panel converts UTC
+Weekday bits run Sunday to Saturday from bit 0 to bit 6. On an Air Purifier US
+with firmware 3.2, the SwitchBot app showed Wednesday and Friday for mask
+`0x28`. A disabled test action written with mask `0x42` appeared in the app
+as Monday and Saturday. The test action was removed and the original slots
+were verified unchanged. The remaining individual weekday bits follow the
+same ordering and are covered by mock tests.
+
+The panel converts UTC
 times and weekdays to the standard-time offset used by the keypad schedule
 editor. On an Air Purifier US with firmware 3.2, live BLE tests read three
 slots and temporarily changed the enabled flag, time, weekday mask, power action

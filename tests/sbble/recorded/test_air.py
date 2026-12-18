@@ -153,7 +153,7 @@ def test_purifier_schedule_read() -> None:
     status = bytearray(16)
     status[0], status[4], status[15] = 1, 0x20, 23
     first = bytes.fromhex("01807f0800010200")
-    second = bytes.fromhex("0100581600000100")
+    second = bytes.fromhex("01001a1600000100")
     device.request = AsyncMock(side_effect=[bytes(status), first, second])
     schedules = asyncio.run(device.read_schedules())
     assert schedules == [
@@ -164,6 +164,29 @@ def test_purifier_schedule_read() -> None:
     other = _purifier(Model.AIR_PURIFIER_TABLE_US)
     with pytest.raises(OperationError):
         asyncio.run(other.read_schedules())
+
+
+@pytest.mark.parametrize(("day", "mask"), [(0, 0x02), (1, 0x04), (2, 0x08), (3, 0x10),
+                                          (4, 0x20), (5, 0x40), (6, 0x01)])
+def test_purifier_schedule_weekday_bits(day: int, mask: int) -> None:
+    device = _purifier(Model.AIR_PURIFIER_US)
+    status = bytearray(16)
+    status[0], status[4] = 1, 0x10
+    slot = bytes.fromhex(f"0180{mask:02x}0800010200")
+    device.request = AsyncMock(side_effect=[bytes(status), slot])
+    item = {"enabled": True, "days": [day], "start": 480, "power": True, "mode": 2, "speed": 0}
+    assert asyncio.run(device.read_schedules()) == [item]
+    assert device._schedule_frame(0, item) == f"57090580{mask:02x}0800010200"
+
+
+def test_purifier_schedule_wednesday_friday() -> None:
+    device = _purifier(Model.AIR_PURIFIER_US)
+    status = bytearray(16)
+    status[0], status[4] = 1, 0x10
+    device.request = AsyncMock(side_effect=[bytes(status), bytes.fromhex("0100280b2b010100")])
+    item = {"enabled": False, "days": [2, 4], "start": 703, "power": True, "mode": 1, "speed": 0}
+    assert asyncio.run(device.read_schedules()) == [item]
+    assert device._schedule_frame(0, item) == "57090500280b2b010100"
 
 
 def test_purifier_schedule_read_failure_keeps_previous() -> None:
@@ -186,8 +209,8 @@ def test_purifier_update_existing_schedule() -> None:
     status = bytearray(16)
     status[0], status[4] = 1, 0x20
     first = bytes.fromhex("01807f0800010200")
-    second = bytes.fromhex("0180581600000100")
-    changed = bytes.fromhex("018040160a010119")
+    second = bytes.fromhex("01801a1600000100")
+    changed = bytes.fromhex("018002160a010119")
     expected = {"enabled": True, "days": [0, 2, 3], "start": 1320,
                 "power": False, "mode": 1, "speed": 0}
     item = {"enabled": True, "days": [0], "start": 1330,
@@ -197,7 +220,7 @@ def test_purifier_update_existing_schedule() -> None:
     ])
     asyncio.run(device.update_schedule(1, expected, item))
     assert sent(device.request) == [
-        "570f4d81", "570805", "570815", "5709158040160a010119",
+        "570f4d81", "570805", "570815", "5709158002160a010119",
         "570f4d81", "570805", "570815",
     ]
 
@@ -226,13 +249,13 @@ def test_purifier_replaces_unknown_repeat_with_selected_days() -> None:
     status[0], status[4] = 1, 0x10
     device.request = AsyncMock(side_effect=[
         bytes(status), bytes.fromhex("0180ff0800010200"), b"\x01",
-        bytes(status), bytes.fromhex("0180400800010200"),
+        bytes(status), bytes.fromhex("0180020800010200"),
     ])
     expected = {"enabled": True, "days": [], "start": 480,
                 "power": True, "mode": 2, "speed": 0}
     item = expected | {"days": [0]}
     assert asyncio.run(device.update_schedule(0, expected, item)) == [item]
-    assert sent(device.request)[2] == "57090580400800010200"
+    assert sent(device.request)[2] == "57090580020800010200"
 
     device.request = AsyncMock(side_effect=[bytes(status), bytes.fromhex("0180ff0800010200")])
     with pytest.raises(OperationError, match="invalid schedule"):
