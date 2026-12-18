@@ -2,7 +2,8 @@ export const en = {
   title: "SwitchBot",
   purifier_schedule: {
     title: "Timed actions",
-    explain: "Edit actions stored on the purifier. Add or remove actions in the SwitchBot app. Times use standard time.",
+    explain: "Create or edit actions stored on the purifier. Remove actions in the SwitchBot app. Times use standard time.",
+    add: "Add action",
     edit: "Edit existing action",
     time: "Time",
     action: "Action",

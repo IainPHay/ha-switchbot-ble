@@ -112,7 +112,7 @@ The app has no:
 | Air-quality level | adv d4, b4 | enum sensor | |
 | PM2.5 | b12–13 | sensor on US / Table US, mask 0xFFF, polling only | The app uses 11 bits |
 | Wireless charger (Table) | 4c0d, b2 0x40 | switch on Table models | |
-| Schedules | 5709 / 5708 / 57090200 | Edit existing US slots in the panel | Read and slot updates tested on firmware 3.2; add and delete untested |
+| Schedules | 5709 / 5708 / 57090200 | Create and edit US slots in the panel | Read, slot updates and disabled slot creation tested on firmware 3.2; delete untested |
 | DND window (old and new) | 4c0a / 4d0a, 57004E / 4F | no | The app passes raw hours; unknown whether they are UTC |
 | Ion | 4c08, b2 0x08 | no | JP only |
 | Region / version | 4c0b / 4d0b | no | Don't touch |
@@ -149,9 +149,15 @@ editor. On an Air Purifier US with firmware 3.2, live BLE tests read three
 slots and temporarily changed the enabled flag, time, weekday mask, power action
 and manual mode/speed of one slot. Each change was read back with the slot
 disabled. The original slot was restored and all three slots were verified.
-The panel edits existing slots individually. Adding slots, clearing all slots,
-the single-run repeat value, sleep/pet mode writes and the maximum slot count
-remain untested. The editor offers manual and auto modes only.
+The panel can add and edit slots individually. A live test appended one
+disabled Sunday 12:34 UTC action and verified the original three slots were
+unchanged. Creation writes a disabled slot first and uses the existing slot
+update to enable it if requested. The panel checks the full schedule list
+before adding and limits creation to five slots, as described in the [SwitchBot
+schedule help](https://support.switch-bot.com/hc/en-us/articles/27047049289239-Use-Schedule-Feature-to-Operate-SwitchBot-Air-Purifier). The hardware limit itself has not been tested. Remove actions
+in the SwitchBot app. Clearing all slots, the single-run repeat value and
+sleep/pet mode writes remain untested. The editor offers manual and auto modes
+only.
 
 The US model is the intended first test target. The other variants remain
 disabled until tested on their own hardware.

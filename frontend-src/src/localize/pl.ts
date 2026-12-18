@@ -4,7 +4,8 @@ export const pl: Strings = {
   title: "SwitchBot",
   purifier_schedule: {
     title: "Zaplanowane działania",
-    explain: "Edytuj działania zapisane w oczyszczaczu. Dodawaj i usuwaj je w aplikacji SwitchBot. Godziny są w czasie zimowym.",
+    explain: "Twórz i edytuj działania zapisane w oczyszczaczu. Usuwaj je w aplikacji SwitchBot. Godziny są w czasie zimowym.",
+    add: "Dodaj działanie",
     edit: "Edytuj działanie",
     time: "Godzina",
     action: "Działanie",

@@ -1,6 +1,6 @@
 import { css, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
-import { mdiPencil, mdiRefresh } from "@mdi/js";
+import { mdiPencil, mdiPlus, mdiRefresh } from "@mdi/js";
 
 import { purifierSchedules } from "../api";
 import { SbElement, errorMessage, safeElement } from "../base";
@@ -40,13 +40,15 @@ export class SbPurifierSchedule extends SbElement {
 
   private async _save(): Promise<void> {
     const index = this._index;
-    if (index === undefined || !this._draft || !this._items?.[index]) return;
+    if (index === undefined || !this._draft || !this._items) return;
+    const creating = index === this._items.length;
+    if (!creating && !this._items[index]) return;
     this._busy = true;
     this._error = undefined;
     try {
-      this._items = await purifierSchedules(this.hass, this.device.entry_id, {
-        index, expected: this._items[index], schedule: this._draft,
-      });
+      this._items = await purifierSchedules(this.hass, this.device.entry_id, creating
+        ? { create: { expected: this._items, schedule: this._draft } }
+        : { update: { index, expected: this._items[index], schedule: this._draft } });
       this._draft = undefined;
       this._index = undefined;
       this._saved = true;
@@ -55,6 +57,14 @@ export class SbPurifierSchedule extends SbElement {
     } finally {
       this._busy = false;
     }
+  }
+
+  private _add(): void {
+    if (!this._items || this._items.length >= 5) return;
+    this._index = this._items.length;
+    this._draft = { enabled: true, days: [0, 1, 2, 3, 4, 5, 6], start: 480, power: true, mode: 2, speed: 0 };
+    this._saved = false;
+    this._error = undefined;
   }
 
   private _edit(patch: Partial<PurifierSchedule>): void {
@@ -98,6 +108,12 @@ export class SbPurifierSchedule extends SbElement {
             @click=${() => { this._index = i; this._draft = { ...p, days: [...p.days] }; this._saved = false; this._error = undefined; }}>
             <sb-icon .path=${mdiPencil}></sb-icon></button>
         </div>`)}</div>
+      ${this._index === this._items?.length && this._draft ? this._editor(this._draft) : nothing}
+      <div class="card-content">
+        <button class="btn" data-act="purifier-add"
+          ?disabled=${this._busy || !!this._draft || !this._items || this._items.length >= 5}
+          @click=${() => this._add()}><sb-icon .path=${mdiPlus}></sb-icon> ${this.t("purifier_schedule.add")}</button>
+      </div>
     </section>`;
   }
 

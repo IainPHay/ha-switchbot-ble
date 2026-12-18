@@ -232,6 +232,81 @@ def test_purifier_does_not_edit_unknown_repeat() -> None:
     assert len(device.request.call_args_list) == 2
 
 
+def test_purifier_create_schedule() -> None:
+    from custom_components.ha_switchbot_ble.sbble.core.errors import OperationError
+
+    device = _purifier(Model.AIR_PURIFIER_US)
+    status = bytearray(16)
+    status[0], status[4] = 1, 0x10
+    first = bytes.fromhex("01807f0800010200")
+    expected = [{"enabled": True, "days": list(range(7)), "start": 480,
+                 "power": True, "mode": 2, "speed": 0}]
+    item = {"enabled": False, "days": [6], "start": 754,
+            "power": False, "mode": 2, "speed": 0}
+    after = bytearray(status)
+    after[4] = 0x20
+    second = bytes.fromhex("0100010c22000200")
+    device.request = AsyncMock(side_effect=[
+        bytes(status), first, b"\x01", bytes(after), first, second,
+    ])
+    assert asyncio.run(device.create_schedule(expected, item)) == expected + [item]
+    assert [c.args[0] for c in device.request.call_args_list] == [
+        "570f4d81", "570805", "57091500010c22000200",
+        "570f4d81", "570805", "570815",
+    ]
+
+    device.request = AsyncMock(side_effect=[bytes(status), first])
+    with pytest.raises(OperationError, match="schedules changed"):
+        asyncio.run(device.create_schedule([], item))
+    assert len(device.request.call_args_list) == 2
+
+    device.request = AsyncMock(side_effect=[bytes(status), first])
+    with pytest.raises(OperationError, match="invalid schedule"):
+        asyncio.run(device.create_schedule(expected, item | {"mode": 3}))
+    assert len(device.request.call_args_list) == 2
+
+    device.request = AsyncMock(side_effect=[bytes(status), first, b"\x01", bytes(status), first])
+    with pytest.raises(OperationError, match="readback differs"):
+        asyncio.run(device.create_schedule(expected, item))
+
+
+def test_purifier_create_enabled_schedule() -> None:
+    device = _purifier(Model.AIR_PURIFIER_US)
+    empty = bytearray(16)
+    empty[0] = 1
+    one = bytearray(empty)
+    one[4] = 0x10
+    disabled = bytes.fromhex("0100010c22000200")
+    enabled = bytes.fromhex("0180010c22000200")
+    item = {"enabled": True, "days": [6], "start": 754,
+            "power": False, "mode": 2, "speed": 0}
+    device.request = AsyncMock(side_effect=[
+        bytes(empty), b"\x01", bytes(one), disabled,
+        bytes(one), disabled, b"\x01", bytes(one), enabled,
+    ])
+    assert asyncio.run(device.create_schedule([], item)) == [item]
+    assert [c.args[0] for c in device.request.call_args_list] == [
+        "570f4d81", "57090500010c22000200",
+        "570f4d81", "570805", "570f4d81", "570805",
+        "57090580010c22000200", "570f4d81", "570805",
+    ]
+
+
+def test_purifier_create_schedule_limit() -> None:
+    from custom_components.ha_switchbot_ble.sbble.core.errors import OperationError
+
+    device = _purifier(Model.AIR_PURIFIER_US)
+    status = bytearray(16)
+    status[0], status[4] = 1, 0x50
+    slot = bytes.fromhex("01807f0800010200")
+    device.request = AsyncMock(side_effect=[bytes(status)] + [slot] * 5)
+    item = {"enabled": True, "days": list(range(7)), "start": 480,
+            "power": True, "mode": 2, "speed": 0}
+    with pytest.raises(OperationError, match="limit reached"):
+        asyncio.run(device.create_schedule([item] * 5, item))
+    assert len(device.request.call_args_list) == 6
+
+
 # --- fans -------------------------------------------------------------------------------------
 
 PRO_KWARGS = {"key_id": "ab", "encryption_key": KEY}

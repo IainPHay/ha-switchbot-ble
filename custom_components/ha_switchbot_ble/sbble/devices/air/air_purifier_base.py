@@ -248,6 +248,15 @@ class AirPurifierBase(Operated, EncryptedDevice):
             raise OperationError(f"{self.name}: schedule changed, reload before editing")
         if not current[index]["days"]:
             raise OperationError(f"{self.name}: unsupported schedule repeat")
+        frame = self._schedule_frame(index, item)
+        await self.command(frame, "updating a schedule", ok={1})
+        updated = await self.read_schedules()
+        if updated[index:index + 1] != [item]:
+            raise OperationError(f"{self.name}: schedule readback differs")
+        return updated
+
+    def _schedule_frame(self, index: int, item: dict[str, Any]) -> str:
+        """Encode a schedule with a supported repeat and mode."""
         start, days = item["start"], item["days"]
         mode, speed = item["mode"], item["speed"]
         if (not 0 <= start < 1440 or not days or days != sorted(set(days))
@@ -255,13 +264,28 @@ class AirPurifierBase(Operated, EncryptedDevice):
                 or mode not in (1, 2) or not 0 <= speed <= 100):
             raise OperationError(f"{self.name}: invalid schedule")
         repeat = sum(1 << (6 - d) for d in days)
-        frame = (f"5709{index << 4 | 5:02x}{int(item['enabled']) << 7:02x}"
+        return (f"5709{index << 4 | 5:02x}{int(item['enabled']) << 7:02x}"
                  f"{repeat:02x}{start // 60:02x}{start % 60:02x}"
                  f"{int(item['power']):02x}{mode:02x}{speed:02x}")
-        await self.command(frame, "updating a schedule", ok={1})
+
+    async def create_schedule(self, expected: list[dict[str, Any]],
+                              item: dict[str, Any]) -> list[dict[str, Any]]:
+        """Append a slot only if the current schedules still match."""
+        current = await self.read_schedules()
+        if current != expected:
+            raise OperationError(f"{self.name}: schedules changed, reload before adding")
+        if len(current) >= 5:
+            raise OperationError(f"{self.name}: schedule limit reached")
+        # Creation was verified with the slot disabled. Enable it using the
+        # existing slot update after confirming the new slot and its neighbours.
+        disabled = item | {"enabled": False}
+        frame = self._schedule_frame(len(current), disabled)
+        await self.command(frame, "creating a schedule", ok={1})
         updated = await self.read_schedules()
-        if updated[index:index + 1] != [item]:
+        if updated != current + [disabled]:
             raise OperationError(f"{self.name}: schedule readback differs")
+        if item["enabled"]:
+            return await self.update_schedule(len(current), disabled, item)
         return updated
 
     # --- filter and settings ----------------------------------------------------------------
