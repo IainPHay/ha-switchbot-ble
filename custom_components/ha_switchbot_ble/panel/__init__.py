@@ -14,7 +14,6 @@ Commands are ``<WS>/...``; each feature module registers its own:
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable
-from datetime import datetime
 import functools
 import hashlib
 import logging
@@ -26,7 +25,6 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from ..const import DOMAIN
@@ -58,12 +56,6 @@ def find_entry(hass: HomeAssistant, entry_id: str, wanted: EntryFilter | None = 
     if entry is None and connection is not None:
         connection.send_error(msg_id, "not_found", "Device not found or not loaded")
     return entry
-
-
-def schedule_offset() -> int:
-    """Standard-time offset used by device schedules."""
-    january = datetime(dt_util.now().year, 1, 1, tzinfo=dt_util.get_default_time_zone())
-    return int(january.utcoffset().total_seconds() // 60)
 
 
 def panel_data(hass: HomeAssistant) -> dict[str, Any]:

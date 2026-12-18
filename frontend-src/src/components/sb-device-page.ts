@@ -116,7 +116,6 @@ export class SbDevicePage extends SbElement {
       case "passcodes":
       case "cards":
       case "biometrics":
-        return html`<sb-keypad-view .hass=${this.hass} .device=${d} .section=${section}></sb-keypad-view>`;
       case "schedule":
         return html`<sb-keypad-view .hass=${this.hass} .device=${d} .section=${section}></sb-keypad-view>`;
       case "purifier_schedule":

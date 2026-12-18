@@ -19,14 +19,16 @@ from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, Platform
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from ..entity import ButtonDesc
 from ..sbble.core.errors import OperationError
 from ..sbble.devices.keypads.keypad_base import KeypadBase
 from ..sbble.devices.keypads.keypad_vision_base import schedule_to_local, schedule_to_utc
+from ..sbble.schedules import schedule_offset
 from ..storage import entry_store
-from . import WS, entry_command, loaded_entries, notify, schedule_offset, subscribe_entries
+from . import WS, entry_command, loaded_entries, notify, subscribe_entries
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,7 +96,7 @@ def _payload(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "credentials_manager": _manager(hass, entry),
         "schedule_supported": coordinator.device.schedule_supported,
         # local times; None until read
-        "schedule": None if schedule is None else schedule_to_local(schedule, schedule_offset()),
+        "schedule": None if schedule is None else schedule_to_local(schedule, schedule_offset(dt_util.now())),
         "passcodes": store.section(entry.entry_id, "passcodes"),
         "cards": store.section(entry.entry_id, "cards"),
         "biometrics": {
@@ -224,7 +226,7 @@ async def _schedule_write(hass, entry, dev, data):
          "start": int(p["start"]), "end": int(p["end"])}
         for p in data["periods"]
     ]
-    await dev.write_schedule(schedule_to_utc(periods, schedule_offset()))
+    await dev.write_schedule(schedule_to_utc(periods, schedule_offset(dt_util.now())))
     if data.get("use"):
         await dev.set_detection_trigger("schedule")
 

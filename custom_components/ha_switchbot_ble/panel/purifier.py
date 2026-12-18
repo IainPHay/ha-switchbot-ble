@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from ..sbble.devices.air.air_purifier_base import AirPurifierBase
-from ..sbble.schedules import shift_schedule
-from . import entry_command, schedule_offset
+from ..sbble.schedules import schedule_offset, shift_schedule
+from . import entry_command
 
 SCHEDULE = {
     vol.Required("enabled"): bool,
@@ -26,25 +27,23 @@ def supports_schedule(entry: ConfigEntry) -> bool:
 
 
 @entry_command("purifier/schedules", {
-    vol.Optional("update"): {
-        vol.Required("index"): vol.All(int, vol.Range(min=0, max=14)),
+    vol.Exclusive("update", "schedule_operation"): {
+        vol.Required("index"): vol.All(int, vol.Range(min=0, max=4)),
         vol.Required("expected"): SCHEDULE,
         vol.Required("schedule"): SCHEDULE,
     },
-    vol.Optional("delete"): {
+    vol.Exclusive("delete", "schedule_operation"): {
         vol.Required("index"): vol.All(int, vol.Range(min=0, max=4)),
         vol.Required("expected"): [SCHEDULE],
     },
-    vol.Optional("create"): {
+    vol.Exclusive("create", "schedule_operation"): {
         vol.Required("expected"): [SCHEDULE],
         vol.Required("schedule"): SCHEDULE,
     },
 }, supports_schedule)
 async def ws_schedules(hass: HomeAssistant, entry: ConfigEntry, msg: dict) -> list[dict]:
     device = entry.runtime_data.device
-    offset = schedule_offset()
-    if sum(key in msg for key in ("update", "create", "delete")) > 1:
-        raise ValueError("Choose one schedule operation")
+    offset = schedule_offset(dt_util.now())
     if delete := msg.get("delete"):
         schedules = await device.delete_schedule(
             delete["index"], [shift_schedule(p, p["start"] - offset) for p in delete["expected"]],

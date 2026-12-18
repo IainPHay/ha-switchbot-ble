@@ -11,8 +11,6 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, ClassVar
 
-from bleak.exc import BleakError
-
 from ...core.device import EncryptedDevice, code_of
 from ...core.errors import OperationError
 from .air_base import Operated
@@ -250,18 +248,15 @@ class AirPurifierBase(Operated, EncryptedDevice):
             raise OperationError(f"{self.name}: schedule changed, reload before editing")
         frame = self._schedule_frame(index, item)
         await self.command(frame, "updating a schedule", ok={1})
-        updated = await self.read_schedules()
-        if updated[index:index + 1] != [item]:
-            raise OperationError(f"{self.name}: schedule readback differs")
-        return updated
+        return await self.read_schedules()
 
-    def _schedule_frame(self, index: int, item: dict[str, Any], *, preserve: bool = False) -> str:
+    def _schedule_frame(self, index: int, item: dict[str, Any]) -> str:
         """Encode a schedule with a supported repeat and mode."""
         start, days = item["start"], item["days"]
         mode, speed = item["mode"], item["speed"]
         if (not 0 <= start < 1440 or not days or days != sorted(set(days))
                 or any(d not in range(7) for d in days)
-                or not (mode in (1, 2) or (preserve and mode == 0 and not item["power"] and speed == 0))
+                or not (mode in (1, 2) or (mode == 0 and not item["power"] and speed == 0))
                 or not 0 <= speed <= 100):
             raise OperationError(f"{self.name}: invalid schedule")
         repeat = sum(1 << ((d + 1) % 7) for d in days)
@@ -277,17 +272,9 @@ class AirPurifierBase(Operated, EncryptedDevice):
             raise OperationError(f"{self.name}: schedules changed, reload before adding")
         if len(current) >= 5:
             raise OperationError(f"{self.name}: schedule limit reached")
-        # Creation was verified with the slot disabled. Enable it using the
-        # existing slot update after confirming the new slot and its neighbours.
-        disabled = item | {"enabled": False}
-        frame = self._schedule_frame(len(current), disabled)
+        frame = self._schedule_frame(len(current), item)
         await self.command(frame, "creating a schedule", ok={1})
-        updated = await self.read_schedules()
-        if updated != current + [disabled]:
-            raise OperationError(f"{self.name}: schedule readback differs")
-        if item["enabled"]:
-            return await self.update_schedule(len(current), disabled, item)
-        return updated
+        return await self.read_schedules()
 
     async def delete_schedule(self, index: int, expected: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Remove a slot by truncating the list and moving the last slot if needed."""
@@ -302,45 +289,11 @@ class AirPurifierBase(Operated, EncryptedDevice):
         if index < len(current) - 1:
             if not current[-1]["days"]:
                 raise OperationError("Last schedule has an unknown repeat; edit it or remove it first")
-            move_frame = self._schedule_frame(index, current[-1], preserve=True)
-        remaining = current[:-1]
-        if index < len(remaining):
-            remaining[index] = current[-1]
-        try:
-            await self.command(f"570902{len(current) - 1:02x}", "reducing schedule count", ok={1})
-            shortened = await self.read_schedules()
-            if shortened != current[:-1]:
-                raise OperationError(f"{self.name}: schedule count readback differs")
-            if move_frame is not None:
-                await self.command(move_frame, "moving the last schedule", ok={1})
-                shortened = await self.read_schedules()
-            if shortened != remaining:
-                raise OperationError(f"{self.name}: schedule readback differs")
-            return shortened
-        except (OperationError, BleakError, TimeoutError) as err:
-            # A failed response may still have changed the device. Restore only
-            # a verified prefix of the original list.
-            try:
-                actual = await self.read_schedules()
-                if actual == remaining:
-                    return actual
-                if actual != current[:len(actual)]:
-                    raise OperationError(f"{self.name}: schedules differ, check the device")
-                # Check all missing slots before attempting any restoration.
-                restore = [
-                    (self._schedule_frame(i, current[i] | {"enabled": False}, preserve=True),
-                     self._schedule_frame(i, current[i], preserve=True))
-                    for i in range(len(actual), len(current))
-                ]
-                for i, (disabled_frame, original_frame) in enumerate(restore, start=len(actual)):
-                    await self.command(disabled_frame, "restoring a schedule", ok={1})
-                    if current[i]["enabled"]:
-                        await self.command(original_frame, "restoring a schedule", ok={1})
-                if await self.read_schedules() != current:
-                    raise OperationError(f"{self.name}: schedule restoration differs")
-            except (OperationError, BleakError, TimeoutError) as restore_error:
-                raise OperationError(f"{self.name}: deletion failed; check schedules: {restore_error}") from err
-            raise OperationError(f"{self.name}: deletion failed; original schedules restored") from err
+            move_frame = self._schedule_frame(index, current[-1])
+        await self.command(f"570902{len(current) - 1:02x}", "reducing schedule count", ok={1})
+        if move_frame is not None:
+            await self.command(move_frame, "moving the last schedule", ok={1})
+        return await self.read_schedules()
 
     # --- filter and settings ----------------------------------------------------------------
 

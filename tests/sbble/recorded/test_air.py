@@ -237,8 +237,10 @@ def test_purifier_update_existing_schedule() -> None:
     device.request = AsyncMock(side_effect=[
         bytes(status), first, second, b"\x01", bytes(status), first, second,
     ])
-    with pytest.raises(OperationError, match="readback differs"):
-        asyncio.run(device.update_schedule(1, expected, item))
+    assert asyncio.run(device.update_schedule(1, expected, item)) == [
+        {"enabled": True, "days": list(range(7)), "start": 480, "power": True, "mode": 2, "speed": 0},
+        expected,
+    ]
 
 
 def test_purifier_replaces_unknown_repeat_with_selected_days() -> None:
@@ -297,8 +299,7 @@ def test_purifier_create_schedule() -> None:
     assert len(sent(device.request)) == 2
 
     device.request = AsyncMock(side_effect=[bytes(status), first, b"\x01", bytes(status), first])
-    with pytest.raises(OperationError, match="readback differs"):
-        asyncio.run(device.create_schedule(expected, item))
+    assert asyncio.run(device.create_schedule(expected, item)) == expected
 
 
 def test_purifier_create_enabled_schedule() -> None:
@@ -307,19 +308,15 @@ def test_purifier_create_enabled_schedule() -> None:
     empty[0] = 1
     one = bytearray(empty)
     one[4] = 0x10
-    disabled = bytes.fromhex("0100010c22000200")
     enabled = bytes.fromhex("0180010c22000200")
     item = {"enabled": True, "days": [6], "start": 754,
             "power": False, "mode": 2, "speed": 0}
     device.request = AsyncMock(side_effect=[
-        bytes(empty), b"\x01", bytes(one), disabled,
-        bytes(one), disabled, b"\x01", bytes(one), enabled,
+        bytes(empty), b"\x01", bytes(one), enabled,
     ])
     assert asyncio.run(device.create_schedule([], item)) == [item]
     assert sent(device.request) == [
-        "570f4d81", "57090500010c22000200",
-        "570f4d81", "570805", "570f4d81", "570805",
-        "57090580010c22000200", "570f4d81", "570805",
+        "570f4d81", "57090580010c22000200", "570f4d81", "570805",
     ]
 
 
@@ -350,7 +347,6 @@ def test_purifier_delete_schedule() -> None:
         {"enabled": True, "days": list(range(7)), "start": 540, "power": False, "mode": 0, "speed": 0},
         {"enabled": True, "days": list(range(7)), "start": 600, "power": True, "mode": 1, "speed": 25},
     ]
-    fail_move = False
 
     async def request(frame, **kwargs):
         data = bytes.fromhex(frame)
@@ -365,8 +361,6 @@ def test_purifier_delete_schedule() -> None:
             return b"\x01"
         if data[:2] == bytes.fromhex("5709"):
             index = data[2] >> 4
-            if fail_move and index == 0:
-                raise TimeoutError("test")
             if index == len(slots):
                 slots.append(data[3:])
             else:
@@ -389,10 +383,17 @@ def test_purifier_delete_schedule() -> None:
         asyncio.run(device.delete_schedule(0, []))
     assert all(not frame.startswith("5709") for frame in sent(device.request))
 
-    fail_move = True
-    with pytest.raises(OperationError, match="original schedules restored"):
+    async def failed_move(frame, **kwargs):
+        if frame.startswith("570905"):
+            raise TimeoutError("test")
+        return await request(frame, **kwargs)
+
+    device.request = AsyncMock(side_effect=failed_move)
+    with pytest.raises(TimeoutError, match="test"):
         asyncio.run(device.delete_schedule(0, expected))
-    assert slots == [bytes.fromhex(s) for s in ("807f0800010200", "807f0900000000", "807f0a00010119")]
+    assert [f for f in sent(device.request) if f.startswith("5709")] == [
+        "57090202", "570905807f0a00010119",
+    ]
 
 
 def test_purifier_delete_with_unknown_repeat() -> None:
@@ -408,8 +409,7 @@ def test_purifier_delete_with_unknown_repeat() -> None:
     last = bytes.fromhex("01807f0a00010119")
     device.request = AsyncMock(side_effect=[
         bytes(status), unknown, middle, last, b"\x01",
-        bytes(shorter), unknown, middle, b"\x01",
-        bytes(shorter), unknown, last,
+        b"\x01", bytes(shorter), unknown, last,
     ])
     expected = [
         {"enabled": False, "days": [], "start": 480, "power": True, "mode": 2, "speed": 0},

@@ -1,6 +1,7 @@
 # SwitchBot Air Purifier / Air Purifier Table (EU): app protocol
 
-Analysis of 2026-11-16, from the behaviour of the SwitchBot app 10.10. Nothing was tested on a device.
+Initial analysis of 2026-11-16 from the SwitchBot app 10.10. Timed actions
+were subsequently tested on an Air Purifier US with firmware 3.2.
 
 **Our code:**
 - Library: `sbble/devices/air/air_purifier_base.py` and one module per model (`air_purifier_us.py`, `air_purifier_jp.py`, `air_purifier_table_us.py`, `air_purifier_table_jp.py`).
@@ -65,7 +66,7 @@ Most replies start with a status byte, and 0x01, 0x06 and 0x0e mean OK. In the `
 | `570f4d0c` | — | 16-bit sensor value in bytes 1–2. The app says "US only". Probably PM2.5 (**unconfirmed**). |
 | `570f4d81` | — | Full status read (layout below) |
 | `570f4d82` | — | Debug memory dump |
-| `5709` | (idx<<4\|5), en<<7, repeat byte, hh, mm, power, mode, speed | Write a schedule slot. Repeat byte: 0x80 alone when repeat = 1, otherwise weekday bits Mon→Sun in bits 6..0 (which value means "once" is unclear). Times are UTC. |
+| `5709` | (idx<<4\|5), en<<7, repeat byte, hh, mm, power, mode, speed | Write a schedule slot. Weekday bits Sun→Sat in bits 0..6; bit 7 is unconfirmed. Times are UTC. |
 | `57090200` | — | Delete all schedules |
 | `5708` | (idx<<4\|5) | Read a schedule slot (same fields from byte 1) |
 | `57004E` | (idx<<4\|2), en, repeat/week, start hh, start mm, duration(16b) | New DND time slot (shared helper) |
@@ -135,48 +136,54 @@ Not confirmed:
 - which repeat value means "once" in schedules;
 - the b4 0x01 "light" flag.
 
-## 6. Timed actions
+## 6. Notes
 
-The status response's high nibble of byte 4 gives the number of slots. Read
-each slot with `5708` and the slot index in the high nibble of the next
-byte, with the low nibble set to 5. The response after the status byte
-contains the enabled flag, repeat mask, UTC hour and minute, power, mode and
-speed. `5709` writes the same fields. `57090200` clears all slots.
+### Timed action frames
 
-Weekday bits run Sunday to Saturday from bit 0 to bit 6. On an Air Purifier US
-with firmware 3.2, the SwitchBot app showed Wednesday and Friday for mask
-`0x28`. A disabled test action written with mask `0x42` appeared in the app
-as Monday and Saturday. The test action was removed and the original slots
-were verified unchanged. The remaining individual weekday bits follow the
-same ordering and are covered by mock tests.
+| Frame | Payload | Meaning |
+|---|---|---|
+| `5708` | `(index << 4) + 5` | Read one slot |
+| `5709` | `(index << 4) + 5`, enabled, repeat, hour, minute, power, mode, speed | Write one slot |
+| `570902` | count | Reduce the number of slots. Zero clears all slots and is not used by the panel. |
 
-The panel converts UTC
-times and weekdays to the standard-time offset used by the keypad schedule
-editor. On an Air Purifier US with firmware 3.2, live BLE tests read three
-slots and temporarily changed the enabled flag, time, weekday mask, power action
-and manual mode/speed of one slot. Each change was read back with the slot
-disabled. The original slot was restored and all three slots were verified.
-The panel can add and edit slots individually. A live test appended one
-disabled Sunday 12:34 UTC action and verified the original three slots were
-unchanged. Creation writes a disabled slot first and uses the existing slot
-update to enable it if requested. The panel checks the full schedule list
-before adding and limits creation to five slots, as described in the [SwitchBot
-schedule help](https://support.switch-bot.com/hc/en-us/articles/27047049289239-Use-Schedule-Feature-to-Operate-SwitchBot-Air-Purifier).
-The hardware limit itself has not been tested.
+Times are UTC. The panel uses the January time-zone offset to convert times
+and weekdays, as for the keypad. The purifier editor supports manual and auto
+modes. Deletion reduces the count and, for a middle slot, writes the former
+last slot into the deleted position. The final slot must be removed in the
+SwitchBot app.
 
-Deletion reduces the count, then moves the last action into the deleted
-position when needed. Live tests removed a temporary last slot and replaced
-a temporary middle slot after reducing the count. Both tests verified the
-original schedules after cleanup. The panel checks the whole list before
-deletion and attempts to restore a verified original prefix on failure.
-An unknown repeat on an untouched slot does not prevent deleting another
-action. If the last slot has an unknown repeat, remove it first or edit it
-with explicit weekdays before moving it. Editing an unknown repeat replaces
-it with the selected weekdays. A last slot with an unsupported mode cannot
-be moved. The final action must be removed in the SwitchBot app because
-the count-zero command has not been tested on this model. Single-run encoding
-and sleep/pet writes remain untested. The
-editor offers manual and auto modes only.
+### Reply layout
 
-The US model is the intended first test target. The other variants remain
-disabled until tested on their own hardware.
+The high nibble of `570f4d81` reply byte 4 gives the slot count. A `5708`
+reply has status in byte 0 and the following fields.
+
+| Byte | Content |
+|---|---|
+| `reply[1]` | Bit 7 enabled |
+| `reply[2]` | Weekdays Sunday through Saturday in bits 0 through 6, bit 7 unknown |
+| `reply[3:5]` | UTC hour and minute |
+| `reply[5]` | Power action |
+| `reply[6:8]` | Mode and speed |
+
+On an Air Purifier US, firmware 3.2, the app showed Wednesday and Friday for
+mask `0x28`. A disabled action written with `0x42` appeared as Monday and
+Saturday. The test action was removed and the original slots verified unchanged.
+The remaining individual bits follow the inferred ordering and have mock tests.
+
+## 7. Dangerous commands
+
+`570f4c0c` forces an MCU firmware update. Never send it. The count-zero
+schedule command clears every slot and is not exposed by the panel.
+
+## 8. Open questions
+
+- **DST behaviour:** the standard-time conversion was tested in December.
+  Summer behaviour on the device and in the app remains unverified.
+- The meaning of the repeat byte's high bit and single-run encoding remain
+  unconfirmed. Unknown repeats can be replaced by selecting explicit weekdays.
+- Sleep and pet schedule writes, other purifier variants, and deletion of the
+  final slot remain untested. The editor offers manual and auto modes only.
+- The hardware slot limit has not been tested. The panel limits creation to
+  five slots, as described in the [SwitchBot schedule help](https://support.switch-bot.com/hc/en-us/articles/27047049289239-Use-Schedule-Feature-to-Operate-SwitchBot-Air-Purifier).
+- Deletion with an enabled middle slot was not tested end to end. A failed
+  write after reducing the count may require checking the schedules in the app.
