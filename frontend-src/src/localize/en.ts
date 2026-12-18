@@ -24,7 +24,8 @@ export const en = {
     pet: "Pet",
     unknown: "Unknown mode",
     unknown_repeat: "Unknown repeat",
-  },  common: {
+  },
+  common: {
     back: "Back",
     save: "Save",
     cancel: "Cancel",
@@ -70,6 +71,7 @@ export const en = {
     passcodes: "Passcodes",
     cards: "NFC cards",
     biometrics: "Biometrics",
+    purifier_schedule: "Timed actions",
     schedule: "Schedule",
   },
   overview: {

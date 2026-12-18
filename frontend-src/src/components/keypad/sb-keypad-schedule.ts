@@ -6,7 +6,7 @@ import { safeElement } from "../../base";
 import { sharedStyles } from "../../styles";
 import type { SchedulePeriod } from "../../types";
 import { KeypadPart } from "./keypad-base";
-import { scheduleStyles, timeInput, weekdayButtons } from "../schedule-time";
+import { scheduleStyles, timeInput, weekdayButtons } from "../schedules/schedule-time";
 import "../sb-icon";
 import "../sb-switch";
 

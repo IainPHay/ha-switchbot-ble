@@ -1,7 +1,7 @@
 import { css, html } from "lit";
 
-import { localizeList } from "../localize";
-import type { HomeAssistant } from "../types";
+import { localizeList } from "../../localize";
+import type { HomeAssistant } from "../../types";
 
 export const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 

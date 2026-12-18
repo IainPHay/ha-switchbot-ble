@@ -7,7 +7,7 @@ import { formatDateTime, localizeList } from "../../localize";
 import { sharedStyles } from "../../styles";
 import type { Credential } from "../../types";
 import { KeypadPart, localInput, randomCode } from "./keypad-base";
-import { hhmm, minutes } from "../schedule-time";
+import { hhmm, minutes } from "../schedules/schedule-time";
 import "../sb-icon";
 
 const PASSCODE_TYPES = ["permanent", "time_limited", "one_time", "emergency", "periodic"];

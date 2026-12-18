@@ -2,14 +2,14 @@ import { css, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { mdiDelete, mdiPencil, mdiPlus, mdiRefresh } from "@mdi/js";
 
-import { purifierSchedules } from "../api";
-import { SbElement, errorMessage, safeElement } from "../base";
-import { localizeList } from "../localize";
-import { sharedStyles } from "../styles";
-import type { PurifierSchedule, SwitchbotDevice } from "../types";
+import { purifierSchedules } from "../../api";
+import { SbElement, errorMessage, safeElement } from "../../base";
+import { localizeList } from "../../localize";
+import { sharedStyles } from "../../styles";
+import type { PurifierSchedule, SwitchbotDevice } from "../../types";
 import { hhmm, scheduleStyles, timeInput, weekdayButtons } from "./schedule-time";
-import "./sb-icon";
-import "./sb-switch";
+import "../sb-icon";
+import "../sb-switch";
 
 @safeElement("sb-purifier-schedule")
 export class SbPurifierSchedule extends SbElement {

@@ -28,7 +28,7 @@ from custom_components.ha_switchbot_ble.sbble.devices.air.evaporative_humidifier
 from custom_components.ha_switchbot_ble.sbble.devices.air.humidifier import Humidifier
 from custom_components.ha_switchbot_ble.sbble.devices.air.standing_fan import StandingFan
 
-from .common import BLE, KEY, run
+from .common import BLE, KEY, run, sent
 from .record import check, seed
 
 REPLY = bytes.fromhex("01" + "00" * 17)
@@ -160,7 +160,7 @@ def test_purifier_schedule_read() -> None:
         {"enabled": True, "days": list(range(7)), "start": 480, "power": True, "mode": 2, "speed": 0},
         {"enabled": False, "days": [0, 2, 3], "start": 1320, "power": False, "mode": 1, "speed": 0},
     ]
-    assert [c.args[0] for c in device.request.call_args_list] == ["570f4d81", "570805", "570815"]
+    assert sent(device.request) == ["570f4d81", "570805", "570815"]
     other = _purifier(Model.AIR_PURIFIER_TABLE_US)
     with pytest.raises(OperationError):
         asyncio.run(other.read_schedules())
@@ -196,7 +196,7 @@ def test_purifier_update_existing_schedule() -> None:
         bytes(status), first, second, b"\x01", bytes(status), first, changed,
     ])
     asyncio.run(device.update_schedule(1, expected, item))
-    assert [c.args[0] for c in device.request.call_args_list] == [
+    assert sent(device.request) == [
         "570f4d81", "570805", "570815", "5709158040160a010119",
         "570f4d81", "570805", "570815",
     ]
@@ -204,12 +204,12 @@ def test_purifier_update_existing_schedule() -> None:
     device.request = AsyncMock(side_effect=[bytes(status), first, second])
     with pytest.raises(OperationError, match="schedule changed"):
         asyncio.run(device.update_schedule(1, expected | {"start": 1}, item))
-    assert len(device.request.call_args_list) == 3
+    assert len(sent(device.request)) == 3
 
     device.request = AsyncMock(side_effect=[bytes(status), first, second])
     with pytest.raises(OperationError, match="invalid schedule"):
         asyncio.run(device.update_schedule(1, expected, item | {"mode": 3}))
-    assert len(device.request.call_args_list) == 3
+    assert len(sent(device.request)) == 3
 
     device.request = AsyncMock(side_effect=[
         bytes(status), first, second, b"\x01", bytes(status), first, second,
@@ -229,7 +229,7 @@ def test_purifier_does_not_edit_unknown_repeat() -> None:
                 "power": True, "mode": 2, "speed": 0}
     with pytest.raises(OperationError, match="unsupported schedule repeat"):
         asyncio.run(device.update_schedule(0, expected, expected | {"days": [0]}))
-    assert len(device.request.call_args_list) == 2
+    assert len(sent(device.request)) == 2
 
 
 def test_purifier_create_schedule() -> None:
@@ -250,7 +250,7 @@ def test_purifier_create_schedule() -> None:
         bytes(status), first, b"\x01", bytes(after), first, second,
     ])
     assert asyncio.run(device.create_schedule(expected, item)) == expected + [item]
-    assert [c.args[0] for c in device.request.call_args_list] == [
+    assert sent(device.request) == [
         "570f4d81", "570805", "57091500010c22000200",
         "570f4d81", "570805", "570815",
     ]
@@ -258,12 +258,12 @@ def test_purifier_create_schedule() -> None:
     device.request = AsyncMock(side_effect=[bytes(status), first])
     with pytest.raises(OperationError, match="schedules changed"):
         asyncio.run(device.create_schedule([], item))
-    assert len(device.request.call_args_list) == 2
+    assert len(sent(device.request)) == 2
 
     device.request = AsyncMock(side_effect=[bytes(status), first])
     with pytest.raises(OperationError, match="invalid schedule"):
         asyncio.run(device.create_schedule(expected, item | {"mode": 3}))
-    assert len(device.request.call_args_list) == 2
+    assert len(sent(device.request)) == 2
 
     device.request = AsyncMock(side_effect=[bytes(status), first, b"\x01", bytes(status), first])
     with pytest.raises(OperationError, match="readback differs"):
@@ -285,7 +285,7 @@ def test_purifier_create_enabled_schedule() -> None:
         bytes(one), disabled, b"\x01", bytes(one), enabled,
     ])
     assert asyncio.run(device.create_schedule([], item)) == [item]
-    assert [c.args[0] for c in device.request.call_args_list] == [
+    assert sent(device.request) == [
         "570f4d81", "57090500010c22000200",
         "570f4d81", "570805", "570f4d81", "570805",
         "57090580010c22000200", "570f4d81", "570805",
@@ -304,7 +304,7 @@ def test_purifier_create_schedule_limit() -> None:
             "power": True, "mode": 2, "speed": 0}
     with pytest.raises(OperationError, match="limit reached"):
         asyncio.run(device.create_schedule([item] * 5, item))
-    assert len(device.request.call_args_list) == 6
+    assert len(sent(device.request)) == 6
 
 
 def test_purifier_delete_schedule() -> None:
@@ -356,7 +356,7 @@ def test_purifier_delete_schedule() -> None:
     device.request.reset_mock()
     with pytest.raises(OperationError, match="schedules changed"):
         asyncio.run(device.delete_schedule(0, []))
-    assert all(not c.args[0].startswith("5709") for c in device.request.call_args_list)
+    assert all(not frame.startswith("5709") for frame in sent(device.request))
 
     fail_move = True
     with pytest.raises(OperationError, match="original schedules restored"):
@@ -378,7 +378,7 @@ def test_purifier_delete_rejects_unrecoverable_slot() -> None:
     ]
     with pytest.raises(OperationError, match="invalid schedule"):
         asyncio.run(device.delete_schedule(0, expected))
-    assert len(device.request.call_args_list) == 3
+    assert len(sent(device.request)) == 3
 
 
 # --- fans -------------------------------------------------------------------------------------

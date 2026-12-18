@@ -1183,7 +1183,7 @@ async def main(out: Path, only: list[str] | None = None) -> int:
 
         async def purifier_demo(page, theme):
             await open_device(page, "demo_purifier")
-            await tab(page, "schedule")
+            await tab(page, "purifier_schedule")
             view = page.locator("#p sb-purifier-schedule")
             rows = view.locator("[data-schedule]")
             await rows.first.wait_for()

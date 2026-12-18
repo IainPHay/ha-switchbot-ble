@@ -26,7 +26,8 @@ export const pl: Strings = {
     pet: "Zwierzęta",
     unknown: "Nieznany tryb",
     unknown_repeat: "Nieznane powtarzanie",
-  },  common: {
+  },
+  common: {
     back: "Wróć",
     save: "Zapisz",
     cancel: "Anuluj",
@@ -72,6 +73,7 @@ export const pl: Strings = {
     passcodes: "Kody PIN",
     cards: "Karty NFC",
     biometrics: "Biometria",
+    purifier_schedule: "Zaplanowane działania",
     schedule: "Harmonogram",
   },
   overview: {
