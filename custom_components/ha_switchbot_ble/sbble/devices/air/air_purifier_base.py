@@ -233,12 +233,36 @@ class AirPurifierBase(Operated, EncryptedDevice):
                                        ok={1}, min_length=8)
             schedules.append({
                 "enabled": bool(reply[1] & 0x80),
-                "days": [d for d in range(7) if reply[2] >> (6 - d) & 1],
+                "days": [] if reply[2] & 0x80 else [d for d in range(7) if reply[2] >> (6 - d) & 1],
                 "start": reply[3] * 60 + reply[4],
                 "power": bool(reply[5]), "mode": reply[6], "speed": reply[7],
             })
         self.merge({"schedules": schedules})
         return schedules
+
+    async def update_schedule(self, index: int, expected: dict[str, Any],
+                              item: dict[str, Any]) -> list[dict[str, Any]]:
+        """Update one existing slot without replacing the other schedules."""
+        current = await self.read_schedules()
+        if not 0 <= index < len(current) or current[index] != expected:
+            raise OperationError(f"{self.name}: schedule changed, reload before editing")
+        if not current[index]["days"]:
+            raise OperationError(f"{self.name}: unsupported schedule repeat")
+        start, days = item["start"], item["days"]
+        mode, speed = item["mode"], item["speed"]
+        if (not 0 <= start < 1440 or not days or days != sorted(set(days))
+                or any(d not in range(7) for d in days)
+                or not 0 <= mode <= 255 or not 0 <= speed <= 255):
+            raise OperationError(f"{self.name}: invalid schedule")
+        repeat = sum(1 << (6 - d) for d in days)
+        frame = (f"5709{index << 4 | 5:02x}{int(item['enabled']) << 7:02x}"
+                 f"{repeat:02x}{start // 60:02x}{start % 60:02x}"
+                 f"{int(item['power']):02x}{mode:02x}{speed:02x}")
+        await self.command(frame, "updating a schedule", ok={1})
+        updated = await self.read_schedules()
+        if updated[index:index + 1] != [item]:
+            raise OperationError(f"{self.name}: schedule readback differs")
+        return updated
 
     # --- filter and settings ----------------------------------------------------------------
 

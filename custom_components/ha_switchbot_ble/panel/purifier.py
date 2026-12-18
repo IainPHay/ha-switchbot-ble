@@ -4,10 +4,20 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+import voluptuous as vol
 
 from ..sbble.devices.air.air_purifier_base import AirPurifierBase
 from ..sbble.schedules import shift_schedule
 from . import entry_command, schedule_offset
+
+SCHEDULE = {
+    vol.Required("enabled"): bool,
+    vol.Required("days"): [vol.All(int, vol.Range(min=0, max=6))],
+    vol.Required("start"): vol.All(int, vol.Range(min=0, max=1439)),
+    vol.Required("power"): bool,
+    vol.Required("mode"): vol.All(int, vol.Range(min=0, max=255)),
+    vol.Required("speed"): vol.All(int, vol.Range(min=0, max=255)),
+}
 
 
 def supports_schedule(entry: ConfigEntry) -> bool:
@@ -15,11 +25,25 @@ def supports_schedule(entry: ConfigEntry) -> bool:
     return isinstance(device, AirPurifierBase) and device.schedule_supported
 
 
-@entry_command("purifier/schedules", {}, supports_schedule)
+@entry_command("purifier/schedules", {
+    vol.Optional("update"): {
+        vol.Required("index"): vol.All(int, vol.Range(min=0, max=14)),
+        vol.Required("expected"): SCHEDULE,
+        vol.Required("schedule"): SCHEDULE,
+    },
+}, supports_schedule)
 async def ws_schedules(hass: HomeAssistant, entry: ConfigEntry, msg: dict) -> list[dict]:
+    device = entry.runtime_data.device
     offset = schedule_offset()
-    return [shift_schedule(item, item["start"] + offset)
-            for item in await entry.runtime_data.device.read_schedules()]
+    if update := msg.get("update"):
+        expected, item = update["expected"], update["schedule"]
+        schedules = await device.update_schedule(
+            update["index"], shift_schedule(expected, expected["start"] - offset),
+            shift_schedule(item, item["start"] - offset),
+        )
+    else:
+        schedules = await device.read_schedules()
+    return [shift_schedule(item, item["start"] + offset) for item in schedules]
 
 
 COMMANDS = (ws_schedules,)

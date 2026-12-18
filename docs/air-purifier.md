@@ -112,7 +112,7 @@ The app has no:
 | Air-quality level | adv d4, b4 | enum sensor | |
 | PM2.5 | b12–13 | sensor on US / Table US, mask 0xFFF, polling only | The app uses 11 bits |
 | Wireless charger (Table) | 4c0d, b2 0x40 | switch on Table models | |
-| Schedules | 5709 / 5708 / 57090200 | Read-only panel on US model | Read tested on firmware 3.2; writes untested |
+| Schedules | 5709 / 5708 / 57090200 | Edit existing US slots in the panel | Read and slot updates tested on firmware 3.2; add and delete untested |
 | DND window (old and new) | 4c0a / 4d0a, 57004E / 4F | no | The app passes raw hours; unknown whether they are UTC |
 | Ion | 4c08, b2 0x08 | no | JP only |
 | Region / version | 4c0b / 4d0b | no | Don't touch |
@@ -145,11 +145,12 @@ speed. `5709` writes the same fields. `57090200` clears all slots.
 
 Weekday bits run Monday to Sunday from bit 6 to bit 0. The panel converts UTC
 times and weekdays to the standard-time offset used by the keypad schedule
-editor. The meaning of the single-run repeat value and the maximum number of
-slots remain unconfirmed. The panel displays schedules read-only. On an Air
-Purifier US with firmware 3.2, a live BLE read returned three slots with
-plausible time, weekday and action fields. Writes and deletion remain untested
-because the unit already had schedules configured.
+editor. On an Air Purifier US with firmware 3.2, live BLE tests read three
+slots and temporarily changed the enabled flag, time, weekday mask, power action
+and manual mode/speed of one slot. Each change was read back with the slot
+disabled. The original slot was restored and all three slots were verified.
+The panel edits existing slots individually. Adding slots, clearing all slots,
+the single-run repeat value and the maximum slot count remain untested.
 
 The US model is the intended first test target. The other variants remain
 disabled until tested on their own hardware.

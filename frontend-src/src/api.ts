@@ -149,7 +149,10 @@ export function unsubscribeLater(sub: Promise<Unsubscribe> | undefined): void {
   sub?.then((u) => u()).catch(() => undefined);
 }
 
-export const purifierSchedules = (hass: HomeAssistant, entryId: string) =>
+export const purifierSchedules = (
+  hass: HomeAssistant, entryId: string,
+  update?: { index: number; expected: PurifierSchedule; schedule: PurifierSchedule },
+) =>
   hass.callWS<PurifierSchedule[]>({
-    type: `${WS}/purifier/schedules`, entry_id: entryId,
+    type: `${WS}/purifier/schedules`, entry_id: entryId, ...(update ? { update } : {}),
   });

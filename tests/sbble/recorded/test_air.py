@@ -179,6 +179,54 @@ def test_purifier_schedule_read_failure_keeps_previous() -> None:
     assert device.data["schedules"] == [{"start": 480}]
 
 
+def test_purifier_update_existing_schedule() -> None:
+    from custom_components.ha_switchbot_ble.sbble.core.errors import OperationError
+
+    device = _purifier(Model.AIR_PURIFIER_US)
+    status = bytearray(16)
+    status[0], status[4] = 1, 0x20
+    first = bytes.fromhex("01807f0800010200")
+    second = bytes.fromhex("0180581600000100")
+    changed = bytes.fromhex("018040160a010119")
+    expected = {"enabled": True, "days": [0, 2, 3], "start": 1320,
+                "power": False, "mode": 1, "speed": 0}
+    item = {"enabled": True, "days": [0], "start": 1330,
+            "power": True, "mode": 1, "speed": 25}
+    device.request = AsyncMock(side_effect=[
+        bytes(status), first, second, b"\x01", bytes(status), first, changed,
+    ])
+    asyncio.run(device.update_schedule(1, expected, item))
+    assert [c.args[0] for c in device.request.call_args_list] == [
+        "570f4d81", "570805", "570815", "5709158040160a010119",
+        "570f4d81", "570805", "570815",
+    ]
+
+    device.request = AsyncMock(side_effect=[bytes(status), first, second])
+    with pytest.raises(OperationError, match="schedule changed"):
+        asyncio.run(device.update_schedule(1, expected | {"start": 1}, item))
+    assert len(device.request.call_args_list) == 3
+
+    device.request = AsyncMock(side_effect=[
+        bytes(status), first, second, b"\x01", bytes(status), first, second,
+    ])
+    with pytest.raises(OperationError, match="readback differs"):
+        asyncio.run(device.update_schedule(1, expected, item))
+
+
+def test_purifier_does_not_edit_unknown_repeat() -> None:
+    from custom_components.ha_switchbot_ble.sbble.core.errors import OperationError
+
+    device = _purifier(Model.AIR_PURIFIER_US)
+    status = bytearray(16)
+    status[0], status[4] = 1, 0x10
+    device.request = AsyncMock(side_effect=[bytes(status), bytes.fromhex("0180ff0800010200")])
+    expected = {"enabled": True, "days": [], "start": 480,
+                "power": True, "mode": 2, "speed": 0}
+    with pytest.raises(OperationError, match="unsupported schedule repeat"):
+        asyncio.run(device.update_schedule(0, expected, expected | {"days": [0]}))
+    assert len(device.request.call_args_list) == 2
+
+
 # --- fans -------------------------------------------------------------------------------------
 
 PRO_KWARGS = {"key_id": "ab", "encryption_key": KEY}

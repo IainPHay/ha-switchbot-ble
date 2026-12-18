@@ -954,6 +954,9 @@ export function demoHass(real: HomeAssistant): HomeAssistant {
         return demoLockAction(msg as any);
       case `${WS}/purifier/schedules`:
         await delay(250);
+        if (msg.update && JSON.stringify(purifierSchedules[msg.update.index]) === JSON.stringify(msg.update.expected)) {
+          purifierSchedules[msg.update.index] = structuredClone(msg.update.schedule);
+        }
         return structuredClone(purifierSchedules);
       case `${WS}/keypad/op`: {
         await delay(msg.op === "nfc_status" || msg.op === "rename" ? 50 : 450);
