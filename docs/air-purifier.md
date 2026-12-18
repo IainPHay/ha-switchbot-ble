@@ -113,7 +113,7 @@ The app has no:
 | Air-quality level | adv d4, b4 | enum sensor | |
 | PM2.5 | b12–13 | sensor on US / Table US, mask 0xFFF, polling only | The app uses 11 bits |
 | Wireless charger (Table) | 4c0d, b2 0x40 | switch on Table models | |
-| Schedules | 5709 / 5708 / 57090200 | Create, edit and delete US slots in the panel | Read, updates, disabled creation and deletion tested on firmware 3.2 |
+| Schedules | 5709 / 5708 / 57090200 | Create, edit and delete US slots in the panel | Read, updates, creation and deletion tested on firmware 3.2 |
 | DND window (old and new) | 4c0a / 4d0a, 57004E / 4F | no | The app passes raw hours; unknown whether they are UTC |
 | Ion | 4c08, b2 0x08 | no | JP only |
 | Region / version | 4c0b / 4d0b | no | Don't touch |
@@ -141,7 +141,8 @@ Times are UTC. The panel uses the January time-zone offset to convert times
 and weekdays, as for the keypad. The purifier editor supports manual and auto
 modes. Deletion reduces the count and, for a middle slot, writes the former
 last slot into the deleted position. The final slot must be removed in the
-SwitchBot app.
+SwitchBot app. If the move fails after reducing the count, check the schedules
+in the app.
 
 ### Reply layout
 
@@ -160,6 +161,8 @@ On an Air Purifier US, firmware 3.2, the app showed Wednesday and Friday for
 mask `0x28`. A disabled action written with `0x42` appeared as Monday and
 Saturday. The test action was removed and the original slots verified unchanged.
 The remaining individual bits follow the inferred ordering and have mock tests.
+Enabled creation with one write and middle-slot deletion with an enabled final
+slot were also checked on hardware.
 
 ## 7. Dangerous commands
 
@@ -175,5 +178,3 @@ The count-zero schedule command clears every slot and is not exposed by the pane
   final slot remain untested. The editor offers manual and auto modes only.
 - The hardware slot limit has not been tested. The panel limits creation to
   five slots, as described in the [SwitchBot schedule help](https://support.switch-bot.com/hc/en-us/articles/27047049289239-Use-Schedule-Feature-to-Operate-SwitchBot-Air-Purifier).
-- Deletion with an enabled middle slot was not tested end to end. A failed
-  write after reducing the count may require checking the schedules in the app.
