@@ -11,6 +11,8 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, ClassVar
 
+from bleak.exc import BleakError
+
 from ...core.device import EncryptedDevice, code_of
 from ...core.errors import OperationError
 from .air_base import Operated
@@ -255,13 +257,14 @@ class AirPurifierBase(Operated, EncryptedDevice):
             raise OperationError(f"{self.name}: schedule readback differs")
         return updated
 
-    def _schedule_frame(self, index: int, item: dict[str, Any]) -> str:
+    def _schedule_frame(self, index: int, item: dict[str, Any], *, preserve: bool = False) -> str:
         """Encode a schedule with a supported repeat and mode."""
         start, days = item["start"], item["days"]
         mode, speed = item["mode"], item["speed"]
         if (not 0 <= start < 1440 or not days or days != sorted(set(days))
                 or any(d not in range(7) for d in days)
-                or mode not in (1, 2) or not 0 <= speed <= 100):
+                or not (mode in (1, 2) or (preserve and mode == 0 and not item["power"] and speed == 0))
+                or not 0 <= speed <= 100):
             raise OperationError(f"{self.name}: invalid schedule")
         repeat = sum(1 << (6 - d) for d in days)
         return (f"5709{index << 4 | 5:02x}{int(item['enabled']) << 7:02x}"
@@ -287,6 +290,51 @@ class AirPurifierBase(Operated, EncryptedDevice):
         if item["enabled"]:
             return await self.update_schedule(len(current), disabled, item)
         return updated
+
+    async def delete_schedule(self, index: int, expected: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Remove a slot by truncating the list and moving the last slot if needed."""
+        current = await self.read_schedules()
+        if current != expected or not 0 <= index < len(current):
+            raise OperationError(f"{self.name}: schedules changed, reload before deleting")
+        if len(current) == 1:
+            raise OperationError(f"{self.name}: removing the final schedule is not yet supported")
+        # Every slot must be recoverable before changing the count.
+        frames = [self._schedule_frame(i, p, preserve=True) for i, p in enumerate(current)]
+        remaining = current[:-1]
+        if index < len(remaining):
+            remaining[index] = current[-1]
+        try:
+            await self.command(f"570902{len(current) - 1:02x}", "reducing schedule count", ok={1})
+            shortened = await self.read_schedules()
+            if shortened != current[:-1]:
+                raise OperationError(f"{self.name}: schedule count readback differs")
+            if index < len(shortened):
+                await self.command(self._schedule_frame(index, current[-1], preserve=True),
+                                   "moving the last schedule", ok={1})
+                shortened = await self.read_schedules()
+            if shortened != remaining:
+                raise OperationError(f"{self.name}: schedule readback differs")
+            return shortened
+        except (OperationError, BleakError, TimeoutError) as err:
+            # A failed response may still have changed the device. Restore only
+            # a verified prefix of the original list.
+            try:
+                actual = await self.read_schedules()
+                if actual == remaining:
+                    return actual
+                if actual != current[:len(actual)]:
+                    raise OperationError(f"{self.name}: schedules differ, check the device")
+                for i in range(len(actual), len(current)):
+                    disabled = current[i] | {"enabled": False}
+                    await self.command(self._schedule_frame(i, disabled, preserve=True),
+                                       "restoring a schedule", ok={1})
+                    if current[i]["enabled"]:
+                        await self.command(frames[i], "restoring a schedule", ok={1})
+                if await self.read_schedules() != current:
+                    raise OperationError(f"{self.name}: schedule restoration differs")
+            except (OperationError, BleakError, TimeoutError) as restore_error:
+                raise OperationError(f"{self.name}: deletion failed; check schedules: {restore_error}") from err
+            raise OperationError(f"{self.name}: deletion failed; original schedules restored") from err
 
     # --- filter and settings ----------------------------------------------------------------
 

@@ -1215,6 +1215,15 @@ async def main(out: Path, only: list[str] | None = None) -> int:
             await view.locator('[data-act="purifier-read"]').click()
             await page.wait_for_timeout(600)
             check(await rows.count() == 3, f"{theme}: purifier reloads created action", failures)
+            await view.locator('[data-act="purifier-delete"]').nth(1).click()
+            await view.locator('[data-schedule="2"]').wait_for(state="detached")
+            check(await rows.count() == 2 and "12:34" in await rows.last.inner_text(),
+                  f"{theme}: purifier deletes middle action", failures)
+            await view.locator('[data-act="purifier-delete"]').last.click()
+            await view.locator('[data-schedule="1"]').wait_for(state="detached")
+            check(await rows.count() == 1, f"{theme}: purifier deletes final removable action", failures)
+            check(await view.locator('[data-act="purifier-delete"]').is_disabled(),
+                  f"{theme}: purifier protects final action", failures)
             await shot(page, f"55_{theme}_purifier_schedule")
             await back(page)
 

@@ -954,7 +954,12 @@ export function demoHass(real: HomeAssistant): HomeAssistant {
         return demoLockAction(msg as any);
       case `${WS}/purifier/schedules`:
         await delay(250);
-        if (msg.create) {
+        if (msg.delete) {
+          if (purifierSchedules.length <= 1 || JSON.stringify(purifierSchedules) !== JSON.stringify(msg.delete.expected)
+              || !purifierSchedules[msg.delete.index]) throw new Error("Schedules changed");
+          const last = purifierSchedules.pop()!;
+          if (msg.delete.index < purifierSchedules.length) purifierSchedules[msg.delete.index] = last;
+        } else if (msg.create) {
           if (purifierSchedules.length >= 5 || JSON.stringify(purifierSchedules) !== JSON.stringify(msg.create.expected)) {
             throw new Error("Schedules changed or limit reached");
           }

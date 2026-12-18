@@ -1,6 +1,6 @@
 import { css, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
-import { mdiPencil, mdiPlus, mdiRefresh } from "@mdi/js";
+import { mdiDelete, mdiPencil, mdiPlus, mdiRefresh } from "@mdi/js";
 
 import { purifierSchedules } from "../api";
 import { SbElement, errorMessage, safeElement } from "../base";
@@ -19,7 +19,7 @@ export class SbPurifierSchedule extends SbElement {
   @state() private _index?: number;
   @state() private _busy = false;
   @state() private _error?: string;
-  @state() private _saved = false;
+  @state() private _saved?: "saved" | "deleted";
 
   protected override firstUpdated(): void {
     void this._load();
@@ -28,7 +28,7 @@ export class SbPurifierSchedule extends SbElement {
   private async _load(): Promise<void> {
     this._busy = true;
     this._error = undefined;
-    this._saved = false;
+    this._saved = undefined;
     try {
       this._items = await purifierSchedules(this.hass, this.device.entry_id);
     } catch (err) {
@@ -51,7 +51,24 @@ export class SbPurifierSchedule extends SbElement {
         : { update: { index, expected: this._items[index], schedule: this._draft } });
       this._draft = undefined;
       this._index = undefined;
-      this._saved = true;
+      this._saved = "saved";
+    } catch (err) {
+      this._error = errorMessage(err);
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  private async _delete(index: number): Promise<void> {
+    if (!this._items || !confirm(this.t("purifier_schedule.confirm_delete", { time: hhmm(this._items[index].start) }))) return;
+    this._busy = true;
+    this._error = undefined;
+    this._saved = undefined;
+    try {
+      this._items = await purifierSchedules(this.hass, this.device.entry_id, {
+        delete: { index, expected: this._items },
+      });
+      this._saved = "deleted";
     } catch (err) {
       this._error = errorMessage(err);
     } finally {
@@ -63,7 +80,7 @@ export class SbPurifierSchedule extends SbElement {
     if (!this._items || this._items.length >= 5) return;
     this._index = this._items.length;
     this._draft = { enabled: true, days: [0, 1, 2, 3, 4, 5, 6], start: 480, power: true, mode: 2, speed: 0 };
-    this._saved = false;
+    this._saved = undefined;
     this._error = undefined;
   }
 
@@ -92,7 +109,7 @@ export class SbPurifierSchedule extends SbElement {
           @click=${() => this._load()}><sb-icon .path=${mdiRefresh}></sb-icon></button>
       </div>
       ${this._error ? html`<div class="card-content error-text">${this._error}</div>` : nothing}
-      ${this._saved ? html`<div class="card-content">${this.t("purifier_schedule.saved")}</div>` : nothing}
+      ${this._saved ? html`<div class="card-content">${this.t(`purifier_schedule.${this._saved}`)}</div>` : nothing}
       ${this._items === undefined && this._busy ? html`<div class="card-content busy"><span class="spinner"></span>${this.t("common.loading")}</div>` : nothing}
       ${this._items?.length === 0 ? html`<div class="card-content secondary">${this.t("purifier_schedule.empty")}</div>` : nothing}
       <div class="list">${this._items?.map((p, i) => this._index === i && this._draft
@@ -105,9 +122,13 @@ export class SbPurifierSchedule extends SbElement {
           </div>
           <button class="icon-btn" data-act="purifier-edit" ?disabled=${this._busy || !!this._draft || !p.days.length}
             title=${this.t("purifier_schedule.edit")} aria-label=${this.t("purifier_schedule.edit")}
-            @click=${() => { this._index = i; this._draft = { ...p, days: [...p.days] }; this._saved = false; this._error = undefined; }}>
+            @click=${() => { this._index = i; this._draft = { ...p, days: [...p.days] }; this._saved = undefined; this._error = undefined; }}>
             <sb-icon .path=${mdiPencil}></sb-icon></button>
+          <button class="icon-btn" data-act="purifier-delete" ?disabled=${this._busy || !!this._draft || this._items?.length === 1}
+            title=${this.t("purifier_schedule.delete")} aria-label=${this.t("purifier_schedule.delete")}
+            @click=${() => this._delete(i)}><sb-icon .path=${mdiDelete}></sb-icon></button>
         </div>`)}</div>
+      ${this._items?.length === 1 ? html`<div class="card-content secondary">${this.t("purifier_schedule.final_slot")}</div>` : nothing}
       ${this._index === this._items?.length && this._draft ? this._editor(this._draft) : nothing}
       <div class="card-content">
         <button class="btn" data-act="purifier-add"

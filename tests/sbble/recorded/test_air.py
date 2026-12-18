@@ -307,6 +307,80 @@ def test_purifier_create_schedule_limit() -> None:
     assert len(device.request.call_args_list) == 6
 
 
+def test_purifier_delete_schedule() -> None:
+    from custom_components.ha_switchbot_ble.sbble.core.errors import OperationError
+
+    device = _purifier(Model.AIR_PURIFIER_US)
+    slots = [bytes.fromhex(s) for s in (
+        "807f0800010200", "807f0900000000", "807f0a00010119",
+    )]
+    expected = [
+        {"enabled": True, "days": list(range(7)), "start": 480, "power": True, "mode": 2, "speed": 0},
+        {"enabled": True, "days": list(range(7)), "start": 540, "power": False, "mode": 0, "speed": 0},
+        {"enabled": True, "days": list(range(7)), "start": 600, "power": True, "mode": 1, "speed": 25},
+    ]
+    fail_move = False
+
+    async def request(frame, **kwargs):
+        data = bytes.fromhex(frame)
+        if data[:2] == bytes.fromhex("570f"):
+            status = bytearray(16)
+            status[0], status[4] = 1, len(slots) << 4
+            return bytes(status)
+        if data[:2] == bytes.fromhex("5708"):
+            return b"\x01" + slots[data[2] >> 4]
+        if data[:3] == bytes.fromhex("570902"):
+            del slots[data[3]:]
+            return b"\x01"
+        if data[:2] == bytes.fromhex("5709"):
+            index = data[2] >> 4
+            if fail_move and index == 0:
+                raise TimeoutError("test")
+            if index == len(slots):
+                slots.append(data[3:])
+            else:
+                slots[index] = data[3:]
+            return b"\x01"
+        raise ValueError(frame)
+
+    device.request = AsyncMock(side_effect=request)
+    result = asyncio.run(device.delete_schedule(1, expected))
+    assert result == [expected[0], expected[2]]
+    assert slots == [bytes.fromhex("807f0800010200"), bytes.fromhex("807f0a00010119")]
+    assert asyncio.run(device.delete_schedule(1, result)) == [expected[0]]
+    with pytest.raises(OperationError, match="final schedule"):
+        asyncio.run(device.delete_schedule(0, [expected[0]]))
+    assert slots == [bytes.fromhex("807f0800010200")]
+
+    slots[:] = [bytes.fromhex(s) for s in ("807f0800010200", "807f0900000000", "807f0a00010119")]
+    device.request.reset_mock()
+    with pytest.raises(OperationError, match="schedules changed"):
+        asyncio.run(device.delete_schedule(0, []))
+    assert all(not c.args[0].startswith("5709") for c in device.request.call_args_list)
+
+    fail_move = True
+    with pytest.raises(OperationError, match="original schedules restored"):
+        asyncio.run(device.delete_schedule(0, expected))
+    assert slots == [bytes.fromhex(s) for s in ("807f0800010200", "807f0900000000", "807f0a00010119")]
+
+
+def test_purifier_delete_rejects_unrecoverable_slot() -> None:
+    from custom_components.ha_switchbot_ble.sbble.core.errors import OperationError
+
+    device = _purifier(Model.AIR_PURIFIER_US)
+    status = bytearray(16)
+    status[0], status[4] = 1, 0x20
+    device.request = AsyncMock(side_effect=[bytes(status), bytes.fromhex("0180ff0800010200"),
+                                            bytes.fromhex("01807f0900000000")])
+    expected = [
+        {"enabled": True, "days": [], "start": 480, "power": True, "mode": 2, "speed": 0},
+        {"enabled": True, "days": list(range(7)), "start": 540, "power": False, "mode": 0, "speed": 0},
+    ]
+    with pytest.raises(OperationError, match="invalid schedule"):
+        asyncio.run(device.delete_schedule(0, expected))
+    assert len(device.request.call_args_list) == 3
+
+
 # --- fans -------------------------------------------------------------------------------------
 
 PRO_KWARGS = {"key_id": "ab", "encryption_key": KEY}

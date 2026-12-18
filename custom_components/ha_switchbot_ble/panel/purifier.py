@@ -31,6 +31,10 @@ def supports_schedule(entry: ConfigEntry) -> bool:
         vol.Required("expected"): SCHEDULE,
         vol.Required("schedule"): SCHEDULE,
     },
+    vol.Optional("delete"): {
+        vol.Required("index"): vol.All(int, vol.Range(min=0, max=4)),
+        vol.Required("expected"): [SCHEDULE],
+    },
     vol.Optional("create"): {
         vol.Required("expected"): [SCHEDULE],
         vol.Required("schedule"): SCHEDULE,
@@ -39,9 +43,13 @@ def supports_schedule(entry: ConfigEntry) -> bool:
 async def ws_schedules(hass: HomeAssistant, entry: ConfigEntry, msg: dict) -> list[dict]:
     device = entry.runtime_data.device
     offset = schedule_offset()
-    if msg.get("update") and msg.get("create"):
-        raise ValueError("Choose either update or create")
-    if create := msg.get("create"):
+    if sum(key in msg for key in ("update", "create", "delete")) > 1:
+        raise ValueError("Choose one schedule operation")
+    if delete := msg.get("delete"):
+        schedules = await device.delete_schedule(
+            delete["index"], [shift_schedule(p, p["start"] - offset) for p in delete["expected"]],
+        )
+    elif create := msg.get("create"):
         item = create["schedule"]
         schedules = await device.create_schedule(
             [shift_schedule(p, p["start"] - offset) for p in create["expected"]],
