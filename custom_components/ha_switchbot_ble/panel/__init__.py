@@ -14,6 +14,7 @@ Commands are ``<WS>/...``; each feature module registers its own:
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable
+from datetime import datetime
 import functools
 import hashlib
 import logging
@@ -25,6 +26,7 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from ..const import DOMAIN
@@ -56,6 +58,12 @@ def find_entry(hass: HomeAssistant, entry_id: str, wanted: EntryFilter | None = 
     if entry is None and connection is not None:
         connection.send_error(msg_id, "not_found", "Device not found or not loaded")
     return entry
+
+
+def schedule_offset() -> int:
+    """Standard-time offset used by device schedules."""
+    january = datetime(dt_util.now().year, 1, 1, tzinfo=dt_util.get_default_time_zone())
+    return int(january.utcoffset().total_seconds() // 60)
 
 
 def panel_data(hass: HomeAssistant) -> dict[str, Any]:
@@ -131,13 +139,13 @@ async def _digest(hass: HomeAssistant, name: str) -> str:
 
 async def async_setup_panel(hass: HomeAssistant) -> None:
     """Static files and websocket commands (once, at integration setup)."""
-    from . import covers, devices, keypad, locks, sensors
+    from . import covers, devices, keypad, locks, purifier, sensors
 
     await hass.http.async_register_static_paths(
         [StaticPathConfig(STATIC_URL, str(Path(__file__).parent.parent / "frontend"), False)]
     )
     add_extra_js_url(hass, f"{STATIC_URL}/{ICONS}?v={await _digest(hass, ICONS)}")
-    for module in (devices, sensors, locks, covers, keypad):
+    for module in (devices, sensors, locks, covers, keypad, purifier):
         for command in module.COMMANDS:
             websocket_api.async_register_command(hass, command)
 

@@ -2,7 +2,20 @@ import type { Strings } from "./en";
 
 export const pl: Strings = {
   title: "SwitchBot",
-  common: {
+  purifier_schedule: {
+    title: "Zaplanowane działania",
+    explain: "Działania zapisane w oczyszczaczu. Godziny są w czasie zimowym.",
+    empty: "Brak zaplanowanych działań.",
+    on: "Włącz",
+    off: "Wyłącz",
+    disabled: "Wyłączone",
+    manual: "Ręczny",
+    auto: "Auto",
+    sleep: "Sen",
+    pet: "Zwierzęta",
+    unknown: "Nieznany tryb",
+    unknown_repeat: "Nieznane powtarzanie",
+  },  common: {
     back: "Wróć",
     save: "Zapisz",
     cancel: "Anuluj",

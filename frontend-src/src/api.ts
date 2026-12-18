@@ -12,6 +12,7 @@ import type {
   HistoryRecord,
   LockStatus,
   SensorPayload,
+  PurifierSchedule,
   Unsubscribe,
 } from "./types";
 
@@ -147,3 +148,8 @@ export async function keypadOp<T = any>(
 export function unsubscribeLater(sub: Promise<Unsubscribe> | undefined): void {
   sub?.then((u) => u()).catch(() => undefined);
 }
+
+export const purifierSchedules = (hass: HomeAssistant, entryId: string) =>
+  hass.callWS<PurifierSchedule[]>({
+    type: `${WS}/purifier/schedules`, entry_id: entryId,
+  });

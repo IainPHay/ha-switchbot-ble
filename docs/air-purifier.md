@@ -112,7 +112,7 @@ The app has no:
 | Air-quality level | adv d4, b4 | enum sensor | |
 | PM2.5 | b12–13 | sensor on US / Table US, mask 0xFFF, polling only | The app uses 11 bits |
 | Wireless charger (Table) | 4c0d, b2 0x40 | switch on Table models | |
-| Schedules | 5709 / 5708 / 57090200 | no | Low priority (HA automations) |
+| Schedules | 5709 / 5708 / 57090200 | Read-only panel on US model | Hardware validation pending |
 | DND window (old and new) | 4c0a / 4d0a, 57004E / 4F | no | The app passes raw hours; unknown whether they are UTC |
 | Ion | 4c08, b2 0x08 | no | JP only |
 | Region / version | 4c0b / 4d0b | no | Don't touch |
@@ -134,3 +134,19 @@ Not confirmed:
 - the region bytes;
 - which repeat value means "once" in schedules;
 - the b4 0x01 "light" flag.
+
+## 6. Timed actions
+
+The status response's high nibble of byte 4 gives the number of slots. Read
+each slot with `5708` and the slot index in the high nibble of the next
+byte, with the low nibble set to 5. The response after the status byte
+contains the enabled flag, repeat mask, UTC hour and minute, power, mode and
+speed. `5709` writes the same fields. `57090200` clears all slots.
+
+Weekday bits run Monday to Sunday from bit 6 to bit 0. The panel converts UTC
+times and weekdays to the standard-time offset used by the keypad schedule
+editor. The meaning of the single-run repeat value and the maximum number of
+slots remain unconfirmed. The panel currently displays schedules read-only. Writes need confirmation on a real US unit.
+
+The US model is the intended first test target. The other variants remain
+disabled until tested on their own hardware.

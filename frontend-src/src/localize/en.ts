@@ -1,6 +1,19 @@
 export const en = {
   title: "SwitchBot",
-  common: {
+  purifier_schedule: {
+    title: "Timed actions",
+    explain: "Timed actions stored on the purifier. Times use standard time.",
+    empty: "No timed actions.",
+    on: "Turn on",
+    off: "Turn off",
+    disabled: "Disabled",
+    manual: "Manual",
+    auto: "Auto",
+    sleep: "Sleep",
+    pet: "Pet",
+    unknown: "Unknown mode",
+    unknown_repeat: "Unknown repeat",
+  },  common: {
     back: "Back",
     save: "Save",
     cancel: "Cancel",

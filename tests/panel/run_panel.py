@@ -1181,8 +1181,23 @@ async def main(out: Path, only: list[str] | None = None) -> int:
             await keypad_vision_demo(page, theme)
             await keypad_vision_pro_demo(page, theme)
 
+        async def purifier_demo(page, theme):
+            await open_device(page, "demo_purifier")
+            await tab(page, "schedule")
+            view = page.locator("#p sb-purifier-schedule")
+            rows = view.locator("[data-schedule]")
+            await rows.first.wait_for()
+            check(await rows.count() == 2, f"{theme}: purifier reads two actions", failures)
+            await view.locator('[data-act="purifier-read"]').click()
+            await page.wait_for_timeout(600)
+            check(await rows.count() == 2, f"{theme}: purifier reloads actions", failures)
+            check(await view.locator("input, select, [data-act=purifier-save]").count() == 0,
+                  f"{theme}: unverified writes are unavailable", failures)
+            await shot(page, f"55_{theme}_purifier_schedule")
+            await back(page)
+
         sections = {"keypad_vision": keypad_vision_demos, "lights": light_demos,
-                    "locks": lock_wizards, "covers": cover_wizards}
+                    "locks": lock_wizards, "covers": cover_wizards, "purifier": purifier_demo}
         if only:
             for theme, dark, width in (("light", False, 900), ("dark", True, 390)):
                 p = await page_for(dark=dark, width=width)

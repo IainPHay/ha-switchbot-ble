@@ -25,6 +25,7 @@ import "./lock/sb-lock-calibration";
 import "./cover/sb-cover-calibration";
 import "./sb-history";
 import "./keypad/sb-keypad-view";
+import "./sb-purifier-schedule";
 
 export type Section = "overview" | "correction" | "calibration" | "passcodes" | "cards" | "biometrics" | "schedule" | "settings" | "history";
 
@@ -47,7 +48,7 @@ export function deviceSections(hass: SbElement["hass"], device: SwitchbotDevice)
   if (device.features.lock_calibration || device.features.cover_calibration) sections.push("calibration");
   if (device.features.keypad) sections.push("passcodes", "cards");
   if (device.features.biometrics) sections.push("biometrics");
-  if (device.features.recognition_schedule) sections.push("schedule");
+  if (device.features.recognition_schedule || device.features.purifier_schedule) sections.push("schedule");
   const hasSettings = deviceEntities(hass, device).some(
     (e) => e.category === "config" && ["switch", "select", "number", "time", "button"].includes(e.domain),
   );
@@ -113,8 +114,11 @@ export class SbDevicePage extends SbElement {
       case "passcodes":
       case "cards":
       case "biometrics":
-      case "schedule":
         return html`<sb-keypad-view .hass=${this.hass} .device=${d} .section=${section}></sb-keypad-view>`;
+      case "schedule":
+        return d.features.purifier_schedule
+          ? html`<sb-purifier-schedule .hass=${this.hass} .device=${d}></sb-purifier-schedule>`
+          : html`<sb-keypad-view .hass=${this.hass} .device=${d} .section=${section}></sb-keypad-view>`;
       case "settings":
         return html`<sb-entity-settings .hass=${this.hass} .device=${d}></sb-entity-settings>`;
       case "history":

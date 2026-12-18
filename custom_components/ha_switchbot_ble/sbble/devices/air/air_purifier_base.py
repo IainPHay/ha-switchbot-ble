@@ -104,6 +104,7 @@ class AirPurifierBase(Operated, EncryptedDevice):
     parse = staticmethod(parse_purifier)
     pm25: ClassVar[bool] = False  # US models measure PM2.5
     wireless_charging: ClassVar[bool] = False  # table models
+    schedule_supported: ClassVar[bool] = False
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -218,6 +219,26 @@ class AirPurifierBase(Operated, EncryptedDevice):
     async def open_light_sensitive_switch(self) -> None:
         """The light follows the ambient light sensor."""
         await self.operate(f"{HEAD}0702", "light sensor on")
+
+    # --- schedules -------------------------------------------------------------------
+
+    async def read_schedules(self) -> list[dict[str, Any]]:
+        """Read the timed actions, in UTC minutes and weekdays."""
+        if not self.schedule_supported:
+            raise OperationError(f"{self.name}: schedules are not supported")
+        status = await self.command(READ_STATUS, "reading the status", ok={1}, min_length=16)
+        schedules = []
+        for index in range(status[4] >> 4):
+            reply = await self.command(f"5708{index << 4 | 5:02x}", "reading a schedule",
+                                       ok={1}, min_length=8)
+            schedules.append({
+                "enabled": bool(reply[1] & 0x80),
+                "days": [d for d in range(7) if reply[2] >> (6 - d) & 1],
+                "start": reply[3] * 60 + reply[4],
+                "power": bool(reply[5]), "mode": reply[6], "speed": reply[7],
+            })
+        self.merge({"schedules": schedules})
+        return schedules
 
     # --- filter and settings ----------------------------------------------------------------
 
